@@ -1,6 +1,6 @@
 # ════════════════════════════════════════════════════════════
 #  『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 — FREE FIRE INFO BOT
-#  FINAL PREMIUM EDITION v16.0 (Render Ready)
+#  FINAL PREMIUM EDITION v17.0 (Render Ready + Bilingual)
 # ════════════════════════════════════════════════════════════
 import asyncio, os, sys, json, time, sqlite3, html, logging
 from datetime import datetime, timedelta, timezone
@@ -33,6 +33,7 @@ BOT_NAME     = "『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』"
 OWNER_NAME   = "TABASSUM"
 OWNER_USER   = "mehrima_akter_tabassum"
 OWNER_URL    = f"https://t.me/{OWNER_USER}"
+ADMIN_URL    = "https://t.me/SABBIR_XYZ10"
 DEVELOPER    = "@mehrima_akter_tabassum"
 # ────────────────────────────────────────────────────────────
 
@@ -122,30 +123,42 @@ async def safe_edit_text(msg: Message, text: str, reply_markup=None, max_retries
     return False
 
 # ════════════════════════════════════════════════════════════
-#  ⚡ PREMIUM LOADER — Spinner style
+#  ⚡ PREMIUM LOADER — Spinner style (Bilingual)
 # ════════════════════════════════════════════════════════════
-LOADER_FRAMES = [
+LOADER_FRAMES_EN = [
     "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◐ <i>Connecting to server...</i>",
     "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◓ <i>Fetching data...</i>",
     "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◑ <i>Processing info...</i>",
     "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◒ <i>Almost done...</i>",
 ]
+LOADER_FRAMES_BN = [
+    "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◐ <i>সার্ভারে সংযোগ হচ্ছে...</i>",
+    "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◓ <i>ডাটা আনা হচ্ছে...</i>",
+    "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◑ <i>ইনফো প্রসেস হচ্ছে...</i>",
+    "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◒ <i>প্রায় শেষ...</i>",
+]
 
-async def _loader_task(msg: Message, title: str):
+def loader_frames(lang: str):
+    return LOADER_FRAMES_BN if lang == "bn" else LOADER_FRAMES_EN
+
+async def _loader_task(msg: Message, title: str, lang: str):
+    frames = loader_frames(lang)
     idx = 0
     try:
         while True:
             await asyncio.sleep(0.8)
-            idx = (idx + 1) % len(LOADER_FRAMES)
-            await safe_edit_text(msg, f"{title}\n\n{LOADER_FRAMES[idx]}")
+            idx = (idx + 1) % len(frames)
+            await safe_edit_text(msg, f"{title}\n\n{frames[idx]}")
     except asyncio.CancelledError:
         raise
     except Exception as e:
         log.warning(f"loader err: {e}")
 
 async def start_loader(m: Message, title: str):
-    msg = await m.answer(f"{title}\n\n{LOADER_FRAMES[0]}", link_preview_options=NO_PREVIEW)
-    task = asyncio.create_task(_loader_task(msg, title))
+    lang = get_user_lang(m.from_user.id)
+    frames = loader_frames(lang)
+    msg = await m.answer(f"{title}\n\n{frames[0]}", link_preview_options=NO_PREVIEW)
+    task = asyncio.create_task(_loader_task(msg, title, lang))
     return msg, task
 
 async def stop_loader(task: asyncio.Task):
@@ -235,10 +248,16 @@ def init_db():
         banned INTEGER DEFAULT 0,
         ban_reason TEXT DEFAULT '',
         joined_at TEXT,
-        total_likes INTEGER DEFAULT 0
+        total_likes INTEGER DEFAULT 0,
+        lang TEXT DEFAULT 'en'
     );
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
     """)
+    # Migration for existing DBs
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'")
+    except Exception:
+        pass
     c.commit(); c.close()
 
 def get_user(uid: int):
@@ -247,9 +266,22 @@ def get_user(uid: int):
 
 def create_user(uid: int, username: str, first_name: str):
     c = db()
-    c.execute("INSERT OR IGNORE INTO users (uid, username, first_name, joined_at) VALUES (?,?,?,?)",
+    c.execute("INSERT OR IGNORE INTO users (uid, username, first_name, joined_at, lang) VALUES (?,?,?,?,?)",
               (uid, username or "", first_name or "",
-               datetime.now(timezone.utc).isoformat()))
+               datetime.now(timezone.utc).isoformat(), "en"))
+    c.commit(); c.close()
+
+def get_user_lang(uid: int) -> str:
+    c = db()
+    r = c.execute("SELECT lang FROM users WHERE uid=?", (uid,)).fetchone()
+    c.close()
+    if r and r["lang"] in ("en", "bn"):
+        return r["lang"]
+    return "en"
+
+def set_user_lang(uid: int, lang: str):
+    c = db()
+    c.execute("UPDATE users SET lang=? WHERE uid=?", (lang, uid))
     c.commit(); c.close()
 
 def get_setting(k, d=""):
@@ -318,7 +350,21 @@ def extract_api_message(d) -> str:
             if v: return str(v)
     return ""
 
-def info_not_found_text(uid_str: str, message: str) -> str:
+def info_not_found_text(uid_str: str, message: str, lang: str) -> str:
+    if lang == "bn":
+        return (
+            "❌ <b>𝗜𝗡𝗙𝗢 𝗡𝗢𝗧 𝗙𝗢𝗨𝗡𝗗</b> ❌\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"🆔 <b>ইউআইডি:</b> <code>{esc(uid_str)}</code>\n\n"
+            "📄 <b>মেসেজ:</b>\n"
+            f"<i>{esc(message)}</i>\n\n"
+            "💡 <b>টিপস:</b>\n"
+            "▫️ UID সঠিক আছে কিনা চেক করুন\n"
+            "▫️ Region সঠিক আছে কিনা দেখুন\n"
+            "▫️ আবার চেষ্টা করুন\n\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"✨ <b>ডেভেলপার:</b> {DEVELOPER}"
+        )
     return (
         "❌ <b>𝗜𝗡𝗙𝗢 𝗡𝗢𝗧 𝗙𝗢𝗨𝗡𝗗</b> ❌\n"
         "━━━━━━━━━━━━━━━━━━\n\n"
@@ -326,14 +372,27 @@ def info_not_found_text(uid_str: str, message: str) -> str:
         "📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n"
         f"<i>{esc(message)}</i>\n\n"
         "💡 <b>𝗧𝗶𝗽𝘀:</b>\n"
-        "▫️ UID সঠিক আছে কিনা চেক করুন\n"
-        "▫️ Region সঠিক আছে কিনা দেখুন\n"
-        "▫️ আবার চেষ্টা করুন\n\n"
+        "▫️ Check if UID is correct\n"
+        "▫️ Check if Region is correct\n"
+        "▫️ Try again later\n\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"✨ <b>𝗗𝗲𝘃𝗲𝗹𝗼𝗽𝗲𝗿:</b> {DEVELOPER}"
     )
 
-def api_timeout_text(uid_str: str) -> str:
+def api_timeout_text(uid_str: str, lang: str) -> str:
+    if lang == "bn":
+        return (
+            "❌ <b>𝗔𝗣𝗜 𝗧𝗜𝗠𝗘𝗢𝗨𝗧</b> ❌\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"🆔 <b>ইউআইডি:</b> <code>{esc(uid_str)}</code>\n\n"
+            "📄 <b>মেসেজ:</b>\n"
+            "<i>API সার্ভার সময়মতো সাড়া দেয়নি।</i>\n\n"
+            "💡 <b>টিপস:</b>\n"
+            "▫️ একটু পরে আবার চেষ্টা করুন\n"
+            "▫️ সার্ভার ব্যস্ত থাকতে পারে\n\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"✨ <b>ডেভেলপার:</b> {DEVELOPER}"
+        )
     return (
         "❌ <b>𝗔𝗣𝗜 𝗧𝗜𝗠𝗘𝗢𝗨𝗧</b> ❌\n"
         "━━━━━━━━━━━━━━━━━━\n\n"
@@ -341,29 +400,43 @@ def api_timeout_text(uid_str: str) -> str:
         "📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n"
         "<i>API server did not respond in time.</i>\n\n"
         "💡 <b>𝗧𝗶𝗽𝘀:</b>\n"
-        "▫️ একটু পরে আবার চেষ্টা করুন\n"
-        "▫️ Server busy থাকতে পারে\n\n"
+        "▫️ Try again in a few seconds\n"
+        "▫️ Server may be busy\n\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"✨ <b>𝗗𝗲𝘃𝗲𝗹𝗼𝗽𝗲𝗿:</b> {DEVELOPER}"
     )
 
-def uid_prompt_text(title_emoji: str, title: str, is_guild: bool = False) -> str:
+def uid_prompt_text(title_emoji: str, title: str, is_guild: bool, lang: str) -> str:
+    if lang == "bn":
+        if is_guild:
+            return (
+                f"{title_emoji} <b>{title}</b> ✨\n\n"
+                "📩 <b>আপনার গিল্ড আইডি পাঠান</b>\n\n"
+                "┣ 🆔 গিল্ড আইডি: আপনার গিল্ড আইডি দিন\n"
+                "┗ 💡 উদাহরণ: 1234567890\n\n"
+                "⚡ চালিয়ে যেতে আপনার গিল্ড আইডি পাঠান!"
+            )
+        return (
+            f"{title_emoji} <b>{title}</b> ✨\n\n"
+            "📩 <b>আপনার ফ্রি ফায়ার ইউআইডি পাঠান</b>\n\n"
+            "┣ 🆔 ইউআইডি: আপনার ফ্রি ফায়ার ইউআইডি দিন\n"
+            "┗ 💡 উদাহরণ: 2215616505\n\n"
+            "⚡ চালিয়ে যেতে আপনার ইউআইডি পাঠান!"
+        )
     if is_guild:
-        sub = "Apnar Guild ID Pathan"
-        field = "Guild ID: Enter Your Guild ID"
-        example = "Example: 1234567890"
-        bottom = "Send Your Guild ID To Continue!"
-    else:
-        sub = "Apnar FF UID Pathan"
-        field = "UID: Enter Your Free Fire UID"
-        example = "Example: 2215616505"
-        bottom = "Send Your UID To Continue!"
+        return (
+            f"{title_emoji} <b>{to_premium(title)}</b> ✨\n\n"
+            f"📩 <b>{to_premium('Send Your Guild ID')}</b>\n\n"
+            f"┣ 🆔 {to_premium('Guild ID: Enter Your Guild ID')}\n"
+            f"┗ 💡 {to_premium('Example: 1234567890')}\n\n"
+            f"⚡ {to_premium('Send Your Guild ID To Continue!')}"
+        )
     return (
         f"{title_emoji} <b>{to_premium(title)}</b> ✨\n\n"
-        f"📩 <b>{to_premium(sub)}</b>\n\n"
-        f"┣ 🆔 {to_premium(field)}\n"
-        f"┗ 💡 {to_premium(example)}\n\n"
-        f"⚡ {to_premium(bottom)}"
+        f"📩 <b>{to_premium('Send Your FF UID')}</b>\n\n"
+        f"┣ 🆔 {to_premium('UID: Enter Your Free Fire UID')}\n"
+        f"┗ 💡 {to_premium('Example: 2215616505')}\n\n"
+        f"⚡ {to_premium('Send Your UID To Continue!')}"
     )
 
 def url_with(base: str, key: str, val: str) -> str:
@@ -418,18 +491,49 @@ def kb_main():
     ]
     return rkb(rows)
 
+def kb_language():
+    return rkb([
+        [("🇧🇩 বাংলা", "primary"), ("🇬🇧 English", "success")],
+        [("🔙 Back", "danger")],
+    ])
+
 def kb_cancel(): return rkb([[("🔙 BACK", "primary")]])
 
 def owner_inline():
-    return ikb([[ibtn("👑 OWNER", url=OWNER_URL, style="success")]])
-
-def owner_footer():
-    return f"\n\n👑 <b>𝗢𝗪𝗡𝗘𝗥</b> ➠ <a href=\"{OWNER_URL}\">{OWNER_NAME}</a>\n✨ <b>Thank You</b> 💖"
+    return ikb([[
+        ibtn("👑 OWNERS", url=OWNER_URL, style="success"),
+        ibtn("🛡️ ADMIN", url=ADMIN_URL, style="danger"),
+    ]])
 
 def add_group_inline():
     uname = BOT_USERNAME or "your_bot"
     url = f"https://t.me/{uname}?startgroup=true"
     return ikb([[ibtn("➕ ADD ME TO YOUR GROUP", url=url, style="success")]])
+
+def owner_footer(lang: str = "en"):
+    if lang == "bn":
+        return f"\n\n👑 <b>ওনার</b> ➠ <a href=\"{OWNER_URL}\">{OWNER_NAME}</a>\n✨ <b>ধন্যবাদ</b> 💖"
+    return f"\n\n👑 <b>𝗢𝗪𝗡𝗘𝗥</b> ➠ <a href=\"{OWNER_URL}\">{OWNER_NAME}</a>\n✨ <b>Thank You</b> 💖"
+
+# ════════════════════════════════════════════════════════════
+#  SEND MAIN MESSAGE WITH BOTH KEYBOARDS
+#  (ReplyKeyboard bottom + Inline ADD GROUP attached to message)
+# ════════════════════════════════════════════════════════════
+async def send_with_main_kb(chat_id: int, text: str):
+    sent = await bot.send_message(
+        chat_id, text,
+        reply_markup=kb_main(),
+        link_preview_options=NO_PREVIEW
+    )
+    try:
+        await bot.edit_message_reply_markup(
+            chat_id=chat_id,
+            message_id=sent.message_id,
+            reply_markup=add_group_inline()
+        )
+    except Exception as e:
+        log.warning(f"edit_message_reply_markup err: {e}")
+    return sent
 
 # ════════════════════════════════════════════════════════════
 #  WELCOME
@@ -438,39 +542,55 @@ async def send_welcome(chat_id: int, user, is_priv: bool):
     if not get_user(user.id):
         create_user(user.id, user.username, user.first_name)
 
+    lang = get_user_lang(user.id)
     name = user.first_name or "User"
     pname = to_premium(name.upper())
 
-    text = (
-        "✨ <b>𝗪𝗘𝗟𝗖𝗢𝗠𝗘 𝗧𝗢 𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗜𝗡𝗙𝗢 𝗕𝗢𝗧</b> ✨\n\n"
-        f"👋 Hello, <b>{pname}</b>! 💫\n"
-        "Welcome To Our Bot!\n\n"
-        "🤖 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗜𝗡𝗙𝗢 𝗕𝗢𝗧</b>\n\n"
-        "📌 <b>𝗕𝗢𝗧 𝗙𝗘𝗔𝗧𝗨𝗥𝗘𝗦</b>\n"
-        "┣ 🔍 UID ➜ Account Info\n"
-        "┣ 🎨 UID ➜ Outfit Details\n"
-        "┣ 🛡️ Guild ➜ Guild Information\n"
-        "┣ 🚫 UID ➜ Ban Check\n"
-        "┣ 🖼️ UID ➜ Profile Banner\n"
-        "┗ ⚡ More Features Coming Soon...\n\n"
-        "━━━━━━━━━━━━━━━━━━\n\n"
-        f"👑 <b>𝗕𝗢𝗧 𝗢𝗪𝗡𝗘𝗥 ➥</b> "
-        f"<a href=\"{OWNER_URL}\">𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈</a>\n\n"
-        "💖 <b>𝗧𝗛𝗔𝗡𝗞𝗦 𝗙𝗢𝗥 𝗝𝗢𝗜𝗡𝗜𝗡𝗚 𝗨𝗦!</b>\n\n"
-        "🚀 <i>Enjoy Your Experience! ✨</i>"
-    )
+    if lang == "bn":
+        text = (
+            "✨ <b>ফ্রি ফায়ার ইনফো বটে স্বাগতম</b> ✨\n\n"
+            f"👋 হ্যালো, <b>{pname}</b>! 💫\n"
+            "আমাদের বটে স্বাগতম!\n\n"
+            "🤖 <b>ফ্রি ফায়ার ইনফো বট</b>\n\n"
+            "📌 <b>বটের ফিচারসমূহ</b>\n"
+            "┣ 🔍 UID ➜ অ্যাকাউন্ট ইনফো\n"
+            "┣ 🎨 UID ➜ আউটফিট ডিটেইলস\n"
+            "┣ 🛡️ Guild ➜ গিল্ড ইনফরমেশন\n"
+            "┣ 🚫 UID ➜ ব্যান চেক\n"
+            "┣ 🖼️ UID ➜ প্রোফাইল ব্যানার\n"
+            "┗ ⚡ আরও ফিচার শীঘ্রই আসছে...\n\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"👑 <b>বট ওনার ➥</b> "
+            f"<a href=\"{OWNER_URL}\">𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈</a>\n\n"
+            "💖 <b>আমাদের সাথে যোগ দেওয়ার জন্য ধন্যবাদ!</b>\n\n"
+            "🚀 <i>আপনার অভিজ্ঞতা উপভোগ করুন! ✨</i>"
+        )
+    else:
+        text = (
+            "✨ <b>𝗪𝗘𝗟𝗖𝗢𝗠𝗘 𝗧𝗢 𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗜𝗡𝗙𝗢 𝗕𝗢𝗧</b> ✨\n\n"
+            f"👋 Hello, <b>{pname}</b>! 💫\n"
+            "Welcome To Our Bot!\n\n"
+            "🤖 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗜𝗡𝗙𝗢 𝗕𝗢𝗧</b>\n\n"
+            "📌 <b>𝗕𝗢𝗧 𝗙𝗘𝗔𝗧𝗨𝗥𝗘𝗦</b>\n"
+            "┣ 🔍 UID ➜ Account Info\n"
+            "┣ 🎨 UID ➜ Outfit Details\n"
+            "┣ 🛡️ Guild ➜ Guild Information\n"
+            "┣ 🚫 UID ➜ Ban Check\n"
+            "┣ 🖼️ UID ➜ Profile Banner\n"
+            "┗ ⚡ More Features Coming Soon...\n\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"👑 <b>𝗕𝗢𝗧 𝗢𝗪𝗡𝗘𝗥 ➥</b> "
+            f"<a href=\"{OWNER_URL}\">𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈</a>\n\n"
+            "💖 <b>𝗧𝗛𝗔𝗡𝗞𝗦 𝗙𝗢𝗥 𝗝𝗢𝗜𝗡𝗜𝗡𝗚 𝗨𝗦!</b>\n\n"
+            "🚀 <i>Enjoy Your Experience! ✨</i>"
+        )
 
     if is_priv:
-        # 1) Welcome text + reply keyboard (main menu)
+        await send_with_main_kb(chat_id, text)
+    else:
         await bot.send_message(chat_id, text,
-                               reply_markup=kb_main(),
-                               link_preview_options=NO_PREVIEW)
-        # 2) ADD ME TO YOUR GROUP inline button right below
-        await bot.send_message(chat_id, "👇 <b>Add me to your group!</b>",
                                reply_markup=add_group_inline(),
                                link_preview_options=NO_PREVIEW)
-    else:
-        await bot.send_message(chat_id, text, link_preview_options=NO_PREVIEW)
 
 async def show_welcome(message: Message):
     await send_welcome(message.chat.id, message.from_user, is_private(message))
@@ -483,13 +603,22 @@ async def on_start(m: Message):
     if not get_user(m.from_user.id):
         create_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
     user = get_user(m.from_user.id)
+    lang = get_user_lang(m.from_user.id)
     if user and user["banned"]:
-        await m.answer(f"🚫 <b>আপনি ban করা হয়েছে</b>\n\n<b>কারণ:</b> {esc(user['ban_reason'])}",
-                       link_preview_options=NO_PREVIEW)
+        if lang == "bn":
+            await m.answer(f"🚫 <b>আপনি ব্যান করা হয়েছে</b>\n\n<b>কারণ:</b> {esc(user['ban_reason'])}",
+                           link_preview_options=NO_PREVIEW)
+        else:
+            await m.answer(f"🚫 <b>You are banned</b>\n\n<b>Reason:</b> {esc(user['ban_reason'])}",
+                           link_preview_options=NO_PREVIEW)
         return
     if is_maintenance() and not is_admin(m.from_user.id):
-        await m.answer("🔧 <b>বট মেইনটেনেন্সে আছে</b>\n\nপরে আবার চেষ্টা করুন।",
-                       link_preview_options=NO_PREVIEW)
+        if lang == "bn":
+            await m.answer("🔧 <b>বট মেইনটেনেন্সে আছে</b>\n\nপরে আবার চেষ্টা করুন।",
+                           link_preview_options=NO_PREVIEW)
+        else:
+            await m.answer("🔧 <b>Bot is under maintenance</b>\n\nPlease try again later.",
+                           link_preview_options=NO_PREVIEW)
         return
     await show_welcome(m)
 
@@ -497,21 +626,24 @@ async def on_start(m: Message):
 #  /info
 # ════════════════════════════════════════════════════════════
 async def do_info(m: Message, args: list):
+    lang = get_user_lang(m.from_user.id)
     if not args:
-        await m.answer("📖 <b>Usage:</b>\n<code>/info UID</code>",
-                       link_preview_options=NO_PREVIEW); return
+        usage = "📖 <b>ব্যবহার:</b>\n<code>/info UID</code>" if lang == "bn" else "📖 <b>Usage:</b>\n<code>/info UID</code>"
+        await m.answer(usage, link_preview_options=NO_PREVIEW); return
     uid_str = str(args[0]).strip()
     if not uid_str.isdigit():
-        await m.answer("❌ <b>সঠিক UID দিন</b>", link_preview_options=NO_PREVIEW); return
+        err = "❌ <b>সঠিক UID দিন</b>" if lang == "bn" else "❌ <b>Enter a valid UID</b>"
+        await m.answer(err, link_preview_options=NO_PREVIEW); return
 
-    anim, task = await start_loader(m, "🔎 <b>𝗙𝗘𝗧𝗖𝗛𝗜𝗡𝗚 𝗜𝗡𝗙𝗢</b>")
+    title = "🔎 <b>ইনফো আনা হচ্ছে</b>" if lang == "bn" else "🔎 <b>𝗙𝗘𝗧𝗖𝗛𝗜𝗡𝗚 𝗜𝗡𝗙𝗢</b>"
+    anim, task = await start_loader(m, title)
     try:
         url = url_with(get_api("info"), "uid", uid_str)
         raw = await http_get_json(url, timeout=15, retries=2)
         await stop_loader(task)
 
         if raw is None or not isinstance(raw, dict):
-            await safe_edit_text(anim, api_timeout_text(uid_str), reply_markup=add_group_inline())
+            await safe_edit_text(anim, api_timeout_text(uid_str, lang), reply_markup=add_group_inline())
             return
 
         api_msg = extract_api_message(raw)
@@ -533,7 +665,8 @@ async def do_info(m: Message, args: list):
 
         if (not status_ok) or (not isinstance(data.get("identity"), dict)):
             msg_text = api_msg or "Player UID not found or invalid on Free Fire server."
-            await safe_edit_text(anim, info_not_found_text(uid_str, msg_text), reply_markup=add_group_inline())
+            await safe_edit_text(anim, info_not_found_text(uid_str, msg_text, lang),
+                                 reply_markup=add_group_inline())
             return
 
         identity = data.get("identity", {}) or {}
@@ -609,73 +742,140 @@ async def do_info(m: Message, args: list):
             damage     = s.get("damage_dealt", s.get("damage", 0))
             win_rate   = s.get("win_rate_percentage", s.get("win_rate", 0))
             survival   = s.get("survival_time_seconds", s.get("survival_time", 0))
+            if lang == "bn":
+                return (
+                    f"▫️ ম্যাচ: {fmt_num(matches)} | উইন: {fmt_num(wins)} | কেডি: {kd}\n"
+                    f"▫️ কিল: {fmt_num(kills)} | হেডশট: {fmt_num(headshots)} | নকডাউন: {fmt_num(knockdowns)}\n"
+                    f"▫️ ড্যামেজ: {fmt_num(damage)} | উইন রেট: {win_rate}% | সারভাইভাল: {fmt_num(survival)}s"
+                )
             return (
                 f"▫️ 𝗠𝗮𝘁𝗰𝗵𝗲𝘀: {fmt_num(matches)} | 𝗪𝗶𝗻𝘀: {fmt_num(wins)} | 𝗞𝗗: {kd}\n"
                 f"▫️ 𝗞𝗶𝗹𝗹𝘀: {fmt_num(kills)} | 𝗛𝗲𝗮𝗱𝘀𝗵𝗼𝘁𝘀: {fmt_num(headshots)} | 𝗞𝗻𝗼𝗰𝗸𝗱𝗼𝘄𝗻𝘀: {fmt_num(knockdowns)}\n"
                 f"▫️ 𝗗𝗮𝗺𝗮𝗴𝗲: {fmt_num(damage)} | 𝗪𝗶𝗻 𝗥𝗮𝘁𝗲: {win_rate}% | 𝗦𝘂𝗿𝘃𝗶𝘃𝗮𝗹: {fmt_num(survival)}s"
             )
 
-        body = (
-            "📊 <b>𝗣𝗥𝗢𝗙𝗜𝗟𝗘</b>\n"
-            f"▫️ 𝗟𝗲𝘃𝗲𝗹: {level}\n"
-            f"▫️ 𝗣𝗿𝗶𝗺𝗲 𝗟𝗲𝘃𝗲𝗹: {prime_lv}\n"
-            f"▫️ 𝗟𝗶𝗸𝗲𝘀: {likes_fmt}\n"
-            f"▫️ 𝗘𝗫𝗣: {exp_fmt}\n"
-            f"▫️ 𝗕𝗶𝗼: {esc(bio)}\n"
-            f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗔𝘁: {esc(created_at)}\n"
-            f"▫️ 𝗔𝗰𝗰𝗼𝘂𝗻𝘁 𝗔𝗴𝗲: {esc(acc_age)}\n"
-            f"▫️ 𝗟𝗮𝘀𝘁 𝗟𝗼𝗴𝗶𝗻: {esc(last_login)}\n"
-            f"▫️ 𝗟𝗮𝘀𝘁 𝗨𝗽𝗱𝗮𝘁𝗲: {esc(last_update)}\n\n"
-            "🏆 <b>𝗥𝗔𝗡𝗞 𝗜𝗡𝗙𝗢</b>\n"
-            f"▫️ 𝗕𝗥 𝗣𝗼𝗶𝗻𝘁𝘀: {br_pts_fmt}\n"
-            f"▫️ 𝗕𝗥 𝗠𝗔𝗫 𝗥𝗮𝗻𝗸: {br_max}\n"
-            f"▫️ 𝗖𝗦 𝗣𝗼𝗶𝗻𝘁𝘀: {cs_pts_fmt}\n"
-            f"▫️ 𝗖𝗦 𝗠𝗔𝗫 𝗥𝗮𝗻𝗸: {cs_max}\n\n"
-            "⚙️ <b>𝗔𝗖𝗖𝗢𝗨𝗡𝗧</b>\n"
-            f"▫️ 𝗧𝗶𝘁𝗹𝗲 𝗜𝗗: {title_id}\n"
-            f"▫️ 𝗥𝗲𝗹𝗲𝗮𝘀𝗲: {esc(release)}\n"
-            f"▫️ 𝗦𝗲𝗮𝘀𝗼𝗻: {season}\n"
-            f"▫️ 𝗖𝗿𝗲𝗱𝗶𝘁 𝗦𝗰𝗼𝗿𝗲: {credit_score}\n"
-            f"▫️ 𝗖𝗿𝗲𝗱𝗶𝘁 𝗦𝘁𝗮𝘁𝗲: {esc(credit_state)}\n"
-            f"▫️ 𝗟𝗮𝗻𝗴𝘂𝗮𝗴𝗲: {esc(language)}\n"
-            f"▫️ 𝗚𝗲𝗻𝗱𝗲𝗿: {esc(gender)}\n\n"
-            "🐾 <b>𝗣𝗘𝗧</b>\n"
-            f"▫️ 𝗣𝗲𝘁 𝗡𝗮𝗺𝗲: {esc(pet_name)}\n"
-            f"▫️ 𝗣𝗲𝘁 𝗟𝗲𝘃𝗲𝗹: {pet_level}\n"
-            f"▫️ 𝗣𝗲𝘁 𝗘𝗫𝗣: {fmt_num(pet_exp)}\n"
-            f"▫️ 𝗣𝗲𝘁 𝗦𝗸𝗶𝗻 𝗜𝗗: {pet_skin}\n\n"
-            "🛡️ <b>𝗚𝗨𝗜𝗟𝗗</b>\n"
-            f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗜𝗗: {esc(str(g_id))}\n"
-            f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗡𝗮𝗺𝗲: {esc(str(g_name))}\n"
-            f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗟𝗲𝘃𝗲𝗹: {g_level}\n"
-            f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿𝘀: {esc(str(g_members))}\n"
-            f"▫️ 𝗟𝗲𝗮𝗱𝗲𝗿: {esc(str(g_leader))}\n"
-            f"▫️ 𝗟𝗲𝗮𝗱𝗲𝗿 𝗟𝗲𝘃𝗲𝗹: {g_lead_lv}\n\n"
-            "⚔️ <b>𝗘𝗤𝗨𝗜𝗣𝗠𝗘𝗡𝗧</b>\n"
-            f"▫️ 𝗔𝘃𝗮𝘁𝗮𝗿 𝗜𝗗: {avatar_id}\n"
-            f"▫️ 𝗕𝗮𝗻𝗻𝗲𝗿 𝗜𝗗: {banner_id}\n"
-            f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗖𝗵𝗮𝗿𝗮𝗰𝘁𝗲𝗿 𝗜𝗗: {char_id}\n"
-            f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗢𝘂𝘁𝗳𝗶𝘁 𝗜𝗗: {outfit_id}\n"
-            f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗪𝗲𝗮𝗽𝗼𝗻 𝗦𝗸𝗶𝗻 𝗜𝗗: {weapon_id}\n"
-            f"▫️ 𝗦𝗸𝗶𝗹𝗹𝘀: {', '.join(map(str, skills)) or 'N/A'}\n"
-            f"▫️ 𝗔𝗹𝗹 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗜𝘁𝗲𝗺 𝗜𝗱𝘀: {', '.join(map(str, all_items)) or 'N/A'}\n\n"
-            "🎖️ <b>𝗣𝗔𝗦𝗦 𝗔𝗡𝗗 𝗕𝗔𝗗𝗚𝗘𝗦</b>\n"
-            f"▫️ 𝗕𝗼𝗼𝘆𝗮𝗵 𝗣𝗮𝘀𝘀 𝗕𝗮𝗱𝗴𝗲𝘀: {booyah}\n\n"
-            "⚔️ <b>𝗕𝗔𝗧𝗧𝗟𝗘 𝗦𝗧𝗔𝗧𝗜𝗦𝗧𝗜𝗖𝗦</b>\n\n"
-            "🎯 <b>𝗦𝗢𝗟𝗢</b>\n" + stat_block(solo) + "\n\n"
-            "🎯 <b>𝗗𝗨𝗢</b>\n" + stat_block(duo) + "\n\n"
-            "🎯 <b>𝗦𝗤𝗨𝗔𝗗</b>\n" + stat_block(squad)
-        )
-
-        text = (
-            "🎮 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗨𝗜𝗗 𝗜𝗡𝗙𝗢</b> 🎮\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            f"🆔 <b>𝗨𝗜𝗗:</b> <code>{esc(str(uid))}</code>\n"
-            f"👤 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
-            f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
-            f"<blockquote expandable>{body}</blockquote>"
-            + owner_footer()
-        )
+        if lang == "bn":
+            body = (
+                "📊 <b>প্রোফাইল</b>\n"
+                f"▫️ লেভেল: {level}\n"
+                f"▫️ প্রাইম লেভেল: {prime_lv}\n"
+                f"▫️ লাইকস: {likes_fmt}\n"
+                f"▫️ এক্সপি: {exp_fmt}\n"
+                f"▫️ বায়ো: {esc(bio)}\n"
+                f"▫️ তৈরি: {esc(created_at)}\n"
+                f"▫️ অ্যাকাউন্ট বয়স: {esc(acc_age)}\n"
+                f"▫️ শেষ লগইন: {esc(last_login)}\n"
+                f"▫️ শেষ আপডেট: {esc(last_update)}\n\n"
+                "🏆 <b>র‍্যাঙ্ক ইনফো</b>\n"
+                f"▫️ বিআর পয়েন্ট: {br_pts_fmt}\n"
+                f"▫️ বিআর ম্যাক্স র‍্যাঙ্ক: {br_max}\n"
+                f"▫️ সিএস পয়েন্ট: {cs_pts_fmt}\n"
+                f"▫️ সিএস ম্যাক্স র‍্যাঙ্ক: {cs_max}\n\n"
+                "⚙️ <b>অ্যাকাউন্ট</b>\n"
+                f"▫️ টাইটেল আইডি: {title_id}\n"
+                f"▫️ রিলিজ: {esc(release)}\n"
+                f"▫️ সিজন: {season}\n"
+                f"▫️ ক্রেডিট স্কোর: {credit_score}\n"
+                f"▫️ ক্রেডিট স্টেট: {esc(credit_state)}\n"
+                f"▫️ ভাষা: {esc(language)}\n"
+                f"▫️ জেন্ডার: {esc(gender)}\n\n"
+                "🐾 <b>পেট</b>\n"
+                f"▫️ পেট নাম: {esc(pet_name)}\n"
+                f"▫️ পেট লেভেল: {pet_level}\n"
+                f"▫️ পেট এক্সপি: {fmt_num(pet_exp)}\n"
+                f"▫️ পেট স্কিন আইডি: {pet_skin}\n\n"
+                "🛡️ <b>গিল্ড</b>\n"
+                f"▫️ গিল্ড আইডি: {esc(str(g_id))}\n"
+                f"▫️ গিল্ড নাম: {esc(str(g_name))}\n"
+                f"▫️ গিল্ড লেভেল: {g_level}\n"
+                f"▫️ মেম্বার: {esc(str(g_members))}\n"
+                f"▫️ লিডার: {esc(str(g_leader))}\n"
+                f"▫️ লিডার লেভেল: {g_lead_lv}\n\n"
+                "⚔️ <b>ইকুইপমেন্ট</b>\n"
+                f"▫️ অ্যাভাটার আইডি: {avatar_id}\n"
+                f"▫️ ব্যানার আইডি: {banner_id}\n"
+                f"▫️ ইকুইপড ক্যারেক্টার আইডি: {char_id}\n"
+                f"▫️ ইকুইপড আউটফিট আইডি: {outfit_id}\n"
+                f"▫️ ইকুইপড ওয়েপন স্কিন আইডি: {weapon_id}\n"
+                f"▫️ স্কিল: {', '.join(map(str, skills)) or 'N/A'}\n"
+                f"▫️ সব ইকুইপড আইটেম আইডি: {', '.join(map(str, all_items)) or 'N/A'}\n\n"
+                "🎖️ <b>পাস ও ব্যাজ</b>\n"
+                f"▫️ বুয়াহ পাস ব্যাজ: {booyah}\n\n"
+                "⚔️ <b>ব্যাটল স্ট্যাটিস্টিকস</b>\n\n"
+                "🎯 <b>সোলো</b>\n" + stat_block(solo) + "\n\n"
+                "🎯 <b>ডুও</b>\n" + stat_block(duo) + "\n\n"
+                "🎯 <b>স্কোয়াড</b>\n" + stat_block(squad)
+            )
+            text = (
+                "🎮 <b>ফ্রি ফায়ার ইউআইডি ইনফো</b> 🎮\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>ইউআইডি:</b> <code>{esc(str(uid))}</code>\n"
+                f"👤 <b>নাম:</b> {esc(str(name))}\n"
+                f"🌍 <b>রিজিয়ন:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("bn")
+            )
+        else:
+            body = (
+                "📊 <b>𝗣𝗥𝗢𝗙𝗜𝗟𝗘</b>\n"
+                f"▫️ 𝗟𝗲𝘃𝗲𝗹: {level}\n"
+                f"▫️ 𝗣𝗿𝗶𝗺𝗲 𝗟𝗲𝘃𝗲𝗹: {prime_lv}\n"
+                f"▫️ 𝗟𝗶𝗸𝗲𝘀: {likes_fmt}\n"
+                f"▫️ 𝗘𝗫𝗣: {exp_fmt}\n"
+                f"▫️ 𝗕𝗶𝗼: {esc(bio)}\n"
+                f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗔𝘁: {esc(created_at)}\n"
+                f"▫️ 𝗔𝗰𝗰𝗼𝘂𝗻𝘁 𝗔𝗴𝗲: {esc(acc_age)}\n"
+                f"▫️ 𝗟𝗮𝘀𝘁 𝗟𝗼𝗴𝗶𝗻: {esc(last_login)}\n"
+                f"▫️ 𝗟𝗮𝘀𝘁 𝗨𝗽𝗱𝗮𝘁𝗲: {esc(last_update)}\n\n"
+                "🏆 <b>𝗥𝗔𝗡𝗞 𝗜𝗡𝗙𝗢</b>\n"
+                f"▫️ 𝗕𝗥 𝗣𝗼𝗶𝗻𝘁𝘀: {br_pts_fmt}\n"
+                f"▫️ 𝗕𝗥 𝗠𝗔𝗫 𝗥𝗮𝗻𝗸: {br_max}\n"
+                f"▫️ 𝗖𝗦 𝗣𝗼𝗶𝗻𝘁𝘀: {cs_pts_fmt}\n"
+                f"▫️ 𝗖𝗦 𝗠𝗔𝗫 𝗥𝗮𝗻𝗸: {cs_max}\n\n"
+                "⚙️ <b>𝗔𝗖𝗖𝗢𝗨𝗡𝗧</b>\n"
+                f"▫️ 𝗧𝗶𝘁𝗹𝗲 𝗜𝗗: {title_id}\n"
+                f"▫️ 𝗥𝗲𝗹𝗲𝗮𝘀𝗲: {esc(release)}\n"
+                f"▫️ 𝗦𝗲𝗮𝘀𝗼𝗻: {season}\n"
+                f"▫️ 𝗖𝗿𝗲𝗱𝗶𝘁 𝗦𝗰𝗼𝗿𝗲: {credit_score}\n"
+                f"▫️ 𝗖𝗿𝗲𝗱𝗶𝘁 𝗦𝘁𝗮𝘁𝗲: {esc(credit_state)}\n"
+                f"▫️ 𝗟𝗮𝗻𝗴𝘂𝗮𝗴𝗲: {esc(language)}\n"
+                f"▫️ 𝗚𝗲𝗻𝗱𝗲𝗿: {esc(gender)}\n\n"
+                "🐾 <b>𝗣𝗘𝗧</b>\n"
+                f"▫️ 𝗣𝗲𝘁 𝗡𝗮𝗺𝗲: {esc(pet_name)}\n"
+                f"▫️ 𝗣𝗲𝘁 𝗟𝗲𝘃𝗲𝗹: {pet_level}\n"
+                f"▫️ 𝗣𝗲𝘁 𝗘𝗫𝗣: {fmt_num(pet_exp)}\n"
+                f"▫️ 𝗣𝗲𝘁 𝗦𝗸𝗶𝗻 𝗜𝗗: {pet_skin}\n\n"
+                "🛡️ <b>𝗚𝗨𝗜𝗟𝗗</b>\n"
+                f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗜𝗗: {esc(str(g_id))}\n"
+                f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗡𝗮𝗺𝗲: {esc(str(g_name))}\n"
+                f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗟𝗲𝘃𝗲𝗹: {g_level}\n"
+                f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿𝘀: {esc(str(g_members))}\n"
+                f"▫️ 𝗟𝗲𝗮𝗱𝗲𝗿: {esc(str(g_leader))}\n"
+                f"▫️ 𝗟𝗲𝗮𝗱𝗲𝗿 𝗟𝗲𝘃𝗲𝗹: {g_lead_lv}\n\n"
+                "⚔️ <b>𝗘𝗤𝗨𝗜𝗣𝗠𝗘𝗡𝗧</b>\n"
+                f"▫️ 𝗔𝘃𝗮𝘁𝗮𝗿 𝗜𝗗: {avatar_id}\n"
+                f"▫️ 𝗕𝗮𝗻𝗻𝗲𝗿 𝗜𝗗: {banner_id}\n"
+                f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗖𝗵𝗮𝗿𝗮𝗰𝘁𝗲𝗿 𝗜𝗗: {char_id}\n"
+                f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗢𝘂𝘁𝗳𝗶𝘁 𝗜𝗗: {outfit_id}\n"
+                f"▫️ 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗪𝗲𝗮𝗽𝗼𝗻 𝗦𝗸𝗶𝗻 𝗜𝗗: {weapon_id}\n"
+                f"▫️ 𝗦𝗸𝗶𝗹𝗹𝘀: {', '.join(map(str, skills)) or 'N/A'}\n"
+                f"▫️ 𝗔𝗹𝗹 𝗘𝗾𝘂𝗶𝗽𝗽𝗲𝗱 𝗜𝘁𝗲𝗺 𝗜𝗱𝘀: {', '.join(map(str, all_items)) or 'N/A'}\n\n"
+                "🎖️ <b>𝗣𝗔𝗦𝗦 𝗔𝗡𝗗 𝗕𝗔𝗗𝗚𝗘𝗦</b>\n"
+                f"▫️ 𝗕𝗼𝗼𝘆𝗮𝗵 𝗣𝗮𝘀𝘀 𝗕𝗮𝗱𝗴𝗲𝘀: {booyah}\n\n"
+                "⚔️ <b>𝗕𝗔𝗧𝗧𝗟𝗘 𝗦𝗧𝗔𝗧𝗜𝗦𝗧𝗜𝗖𝗦</b>\n\n"
+                "🎯 <b>𝗦𝗢𝗟𝗢</b>\n" + stat_block(solo) + "\n\n"
+                "🎯 <b>𝗗𝗨𝗢</b>\n" + stat_block(duo) + "\n\n"
+                "🎯 <b>𝗦𝗤𝗨𝗔𝗗</b>\n" + stat_block(squad)
+            )
+            text = (
+                "🎮 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗨𝗜𝗗 𝗜𝗡𝗙𝗢</b> 🎮\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>𝗨𝗜𝗗:</b> <code>{esc(str(uid))}</code>\n"
+                f"👤 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
+                f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("en")
+            )
 
         await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
@@ -687,21 +887,24 @@ async def do_info(m: Message, args: list):
 #  /guild
 # ════════════════════════════════════════════════════════════
 async def do_guild(m: Message, args: list):
+    lang = get_user_lang(m.from_user.id)
     if not args:
-        await m.answer("📖 <b>Usage:</b>\n<code>/guild ID</code>",
-                       link_preview_options=NO_PREVIEW); return
+        usage = "📖 <b>ব্যবহার:</b>\n<code>/guild ID</code>" if lang == "bn" else "📖 <b>Usage:</b>\n<code>/guild ID</code>"
+        await m.answer(usage, link_preview_options=NO_PREVIEW); return
     gid_str = str(args[0]).strip()
     if not gid_str.isdigit():
-        await m.answer("❌ <b>সঠিক Guild ID দিন</b>", link_preview_options=NO_PREVIEW); return
+        err = "❌ <b>সঠিক Guild ID দিন</b>" if lang == "bn" else "❌ <b>Enter a valid Guild ID</b>"
+        await m.answer(err, link_preview_options=NO_PREVIEW); return
 
-    anim, task = await start_loader(m, "🛡️ <b>𝗙𝗘𝗧𝗖𝗛𝗜𝗡𝗚 𝗚𝗨𝗜𝗟𝗗</b>")
+    title = "🛡️ <b>গিল্ড আনা হচ্ছে</b>" if lang == "bn" else "🛡️ <b>𝗙𝗘𝗧𝗖𝗛𝗜𝗡𝗚 𝗚𝗨𝗜𝗟𝗗</b>"
+    anim, task = await start_loader(m, title)
     try:
         url = url_with(get_api("guild"), "id", gid_str)
         raw = await http_get_json(url, timeout=12, retries=2)
         await stop_loader(task)
 
         if raw is None or not isinstance(raw, dict):
-            await safe_edit_text(anim, api_timeout_text(gid_str), reply_markup=add_group_inline())
+            await safe_edit_text(anim, api_timeout_text(gid_str, lang), reply_markup=add_group_inline())
             return
 
         api_msg = extract_api_message(raw)
@@ -721,12 +924,21 @@ async def do_guild(m: Message, args: list):
             status_ok = True
 
         if not status_ok or not isinstance(data.get("guild"), dict):
-            await safe_edit_text(anim,
-                "❌ <b>𝗚𝗨𝗜𝗟𝗗 𝗡𝗢𝗧 𝗙𝗢𝗨𝗡𝗗</b> ❌\n"
-                "━━━━━━━━━━━━━━━━━━\n\n"
-                f"🆔 <b>𝗚𝘂𝗶𝗹𝗱 𝗜𝗗:</b> <code>{esc(gid_str)}</code>\n\n"
-                f"📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n<i>{esc(api_msg or 'Guild not found or invalid ID.')}</i>",
-                reply_markup=add_group_inline())
+            if lang == "bn":
+                nf = (
+                    "❌ <b>গিল্ড পাওয়া যায়নি</b> ❌\n"
+                    "━━━━━━━━━━━━━━━━━━\n\n"
+                    f"🆔 <b>গিল্ড আইডি:</b> <code>{esc(gid_str)}</code>\n\n"
+                    f"📄 <b>মেসেজ:</b>\n<i>{esc(api_msg or 'গিল্ড পাওয়া যায়নি অথবা আইডি ভুল।')}</i>"
+                )
+            else:
+                nf = (
+                    "❌ <b>𝗚𝗨𝗜𝗟𝗗 𝗡𝗢𝗧 𝗙𝗢𝗨𝗡𝗗</b> ❌\n"
+                    "━━━━━━━━━━━━━━━━━━\n\n"
+                    f"🆔 <b>𝗚𝘂𝗶𝗹𝗱 𝗜𝗗:</b> <code>{esc(gid_str)}</code>\n\n"
+                    f"📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n<i>{esc(api_msg or 'Guild not found or invalid ID.')}</i>"
+                )
+            await safe_edit_text(anim, nf, reply_markup=add_group_inline())
             return
 
         g = data.get("guild") or {}
@@ -771,49 +983,92 @@ async def do_guild(m: Message, args: list):
         f39 = extra.get("field_39", 0)
         f44 = extra.get("field_44", 0)
 
-        body = (
-            "👑 <b>𝗟𝗘𝗔𝗗𝗘𝗥</b>\n"
-            f"▫️ 𝗡𝗮𝗺𝗲: {esc(str(l_name))}\n"
-            f"▫️ 𝗨𝗜𝗗: {esc(str(l_uid))}\n"
-            f"▫️ 𝗟𝗲𝘃𝗲𝗹: {l_level}\n"
-            f"▫️ 𝗟𝗶𝗸𝗲𝘀: {fmt_num(l_likes)}\n\n"
-            "🗂️ <b>𝗘𝗫𝗧𝗥𝗔 𝗙𝗜𝗘𝗟𝗗𝗦</b>\n"
-            f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟮𝟬: {fmt_num(f20)}\n"
-            f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟯𝟴: {fmt_num(f38)}\n"
-            f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟯𝟵: {fmt_num(f39)}\n"
-            f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟰𝟰: {fmt_num(f44)}\n\n"
-            "📌 <b>𝗠𝗲𝗺𝗯𝗲𝗿𝘀</b>\n"
-            f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿 𝗖𝗼𝘂𝗻𝘁: {member_count}\n"
-            f"▫️ 𝗖𝗮𝗽𝗮𝗰𝗶𝘁𝘆: {capacity}\n"
-            f"▫️ 𝗦𝗹𝗼𝘁𝘀 𝗙𝘂𝗹𝗹: {slots_full}\n"
-            f"▫️ 𝗦𝗹𝗼𝘁𝘀 𝗥𝗲𝗺𝗮𝗶𝗻𝗶𝗻𝗴: {slots_remaining}\n"
-            f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿𝘀: {members_fmt}\n\n"
-            "🚪 <b>𝗘𝗡𝗧𝗥𝗬</b>\n"
-            f"▫️ 𝗘𝗻𝘁𝗿𝘆 𝗧𝘆𝗽𝗲: {entry_type}\n"
-            f"▫️ 𝗘𝗻𝘁𝗿𝘆 𝗧𝘆𝗽𝗲 𝗡𝗮𝗺𝗲: {esc(str(entry_type_name))}\n\n"
-            "🎨 <b>𝗔𝗩𝗔𝗧𝗔𝗥</b>\n"
-            f"▫️ 𝗕𝗮𝗱𝗴𝗲 𝗜𝗗: {badge_id}\n"
-            f"▫️ 𝗙𝗿𝗮𝗺𝗲 𝗜𝗗: {frame_id}\n\n"
-            f"▫️ 𝗚𝗹𝗼𝗿𝘆: {glory}\n"
-            f"▫️ 𝗛𝗼𝗻𝗼𝗿 𝗣𝗼𝗶𝗻𝘁: {hpoint}\n"
-            f"▫️ 𝗪𝗲𝗲𝗸𝗹𝘆 𝗚𝗹𝗼𝗿𝘆: {wglory}\n"
-            f"▫️ 𝗦𝗹𝗼𝗴𝗮𝗻: {esc(str(slogan))}\n"
-            f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗔𝘁: {esc(str(created))}\n"
-            f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗧𝗶𝗺𝗲𝘀𝘁𝗮𝗺𝗽: {created_ts}\n"
-            f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗔𝗴𝗲 𝗗𝗮𝘆𝘀: {age_days}\n"
-            f"▫️ 𝗖𝗮𝗽𝘁𝗮𝗶𝗻 𝗨𝗜𝗗: {esc(str(captain_uid))}"
-        )
-
-        text = (
-            "🛡️ <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗚𝗨𝗜𝗟𝗗 𝗜𝗡𝗙𝗢</b> 🛡️\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            f"🆔 <b>𝗚𝘂𝗶𝗹𝗱 𝗜𝗗:</b> <code>{esc(str(gid))}</code>\n"
-            f"🏰 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
-            f"⭐ <b>𝗟𝗲𝘃𝗲𝗹:</b> {level}\n"
-            f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
-            f"<blockquote expandable>{body}</blockquote>"
-            + owner_footer()
-        )
+        if lang == "bn":
+            body = (
+                "👑 <b>লিডার</b>\n"
+                f"▫️ নাম: {esc(str(l_name))}\n"
+                f"▫️ ইউআইডি: {esc(str(l_uid))}\n"
+                f"▫️ লেভেল: {l_level}\n"
+                f"▫️ লাইকস: {fmt_num(l_likes)}\n\n"
+                "🗂️ <b>এক্সট্রা ফিল্ডস</b>\n"
+                f"▫️ ফিল্ড ২০: {fmt_num(f20)}\n"
+                f"▫️ ফিল্ড ৩৮: {fmt_num(f38)}\n"
+                f"▫️ ফিল্ড ৩৯: {fmt_num(f39)}\n"
+                f"▫️ ফিল্ড ৪৪: {fmt_num(f44)}\n\n"
+                "📌 <b>মেম্বার</b>\n"
+                f"▫️ মেম্বার সংখ্যা: {member_count}\n"
+                f"▫️ ক্যাপাসিটি: {capacity}\n"
+                f"▫️ স্লট ফুল: {slots_full}\n"
+                f"▫️ স্লট বাকি: {slots_remaining}\n"
+                f"▫️ মেম্বার: {members_fmt}\n\n"
+                "🚪 <b>এন্ট্রি</b>\n"
+                f"▫️ এন্ট্রি টাইপ: {entry_type}\n"
+                f"▫️ এন্ট্রি টাইপ নাম: {esc(str(entry_type_name))}\n\n"
+                "🎨 <b>অ্যাভাটার</b>\n"
+                f"▫️ ব্যাজ আইডি: {badge_id}\n"
+                f"▫️ ফ্রেম আইডি: {frame_id}\n\n"
+                f"▫️ গ্লোরি: {glory}\n"
+                f"▫️ অনার পয়েন্ট: {hpoint}\n"
+                f"▫️ সাপ্তাহিক গ্লোরি: {wglory}\n"
+                f"▫️ স্লোগান: {esc(str(slogan))}\n"
+                f"▫️ তৈরি: {esc(str(created))}\n"
+                f"▫️ তৈরি টাইমস্ট্যাম্প: {created_ts}\n"
+                f"▫️ গিল্ড বয়স দিন: {age_days}\n"
+                f"▫️ ক্যাপ্টেন ইউআইডি: {esc(str(captain_uid))}"
+            )
+            text = (
+                "🛡️ <b>ফ্রি ফায়ার গিল্ড ইনফো</b> 🛡️\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>গিল্ড আইডি:</b> <code>{esc(str(gid))}</code>\n"
+                f"🏰 <b>নাম:</b> {esc(str(name))}\n"
+                f"⭐ <b>লেভেল:</b> {level}\n"
+                f"🌍 <b>রিজিয়ন:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("bn")
+            )
+        else:
+            body = (
+                "👑 <b>𝗟𝗘𝗔𝗗𝗘𝗥</b>\n"
+                f"▫️ 𝗡𝗮𝗺𝗲: {esc(str(l_name))}\n"
+                f"▫️ 𝗨𝗜𝗗: {esc(str(l_uid))}\n"
+                f"▫️ 𝗟𝗲𝘃𝗲𝗹: {l_level}\n"
+                f"▫️ 𝗟𝗶𝗸𝗲𝘀: {fmt_num(l_likes)}\n\n"
+                "🗂️ <b>𝗘𝗫𝗧𝗥𝗔 𝗙𝗜𝗘𝗟𝗗𝗦</b>\n"
+                f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟮𝟬: {fmt_num(f20)}\n"
+                f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟯𝟴: {fmt_num(f38)}\n"
+                f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟯𝟵: {fmt_num(f39)}\n"
+                f"▫️ 𝗙𝗶𝗲𝗹𝗱 𝟰𝟰: {fmt_num(f44)}\n\n"
+                "📌 <b>𝗠𝗲𝗺𝗯𝗲𝗿𝘀</b>\n"
+                f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿 𝗖𝗼𝘂𝗻𝘁: {member_count}\n"
+                f"▫️ 𝗖𝗮𝗽𝗮𝗰𝗶𝘁𝘆: {capacity}\n"
+                f"▫️ 𝗦𝗹𝗼𝘁𝘀 𝗙𝘂𝗹𝗹: {slots_full}\n"
+                f"▫️ 𝗦𝗹𝗼𝘁𝘀 𝗥𝗲𝗺𝗮𝗶𝗻𝗶𝗻𝗴: {slots_remaining}\n"
+                f"▫️ 𝗠𝗲𝗺𝗯𝗲𝗿𝘀: {members_fmt}\n\n"
+                "🚪 <b>𝗘𝗡𝗧𝗥𝗬</b>\n"
+                f"▫️ 𝗘𝗻𝘁𝗿𝘆 𝗧𝘆𝗽𝗲: {entry_type}\n"
+                f"▫️ 𝗘𝗻𝘁𝗿𝘆 𝗧𝘆𝗽𝗲 𝗡𝗮𝗺𝗲: {esc(str(entry_type_name))}\n\n"
+                "🎨 <b>𝗔𝗩𝗔𝗧𝗔𝗥</b>\n"
+                f"▫️ 𝗕𝗮𝗱𝗴𝗲 𝗜𝗗: {badge_id}\n"
+                f"▫️ 𝗙𝗿𝗮𝗺𝗲 𝗜𝗗: {frame_id}\n\n"
+                f"▫️ 𝗚𝗹𝗼𝗿𝘆: {glory}\n"
+                f"▫️ 𝗛𝗼𝗻𝗼𝗿 𝗣𝗼𝗶𝗻𝘁: {hpoint}\n"
+                f"▫️ 𝗪𝗲𝗲𝗸𝗹𝘆 𝗚𝗹𝗼𝗿𝘆: {wglory}\n"
+                f"▫️ 𝗦𝗹𝗼𝗴𝗮𝗻: {esc(str(slogan))}\n"
+                f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗔𝘁: {esc(str(created))}\n"
+                f"▫️ 𝗖𝗿𝗲𝗮𝘁𝗲𝗱 𝗧𝗶𝗺𝗲𝘀𝘁𝗮𝗺𝗽: {created_ts}\n"
+                f"▫️ 𝗚𝘂𝗶𝗹𝗱 𝗔𝗴𝗲 𝗗𝗮𝘆𝘀: {age_days}\n"
+                f"▫️ 𝗖𝗮𝗽𝘁𝗮𝗶𝗻 𝗨𝗜𝗗: {esc(str(captain_uid))}"
+            )
+            text = (
+                "🛡️ <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗚𝗨𝗜𝗟𝗗 𝗜𝗡𝗙𝗢</b> 🛡️\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>𝗚𝘂𝗶𝗹𝗱 𝗜𝗗:</b> <code>{esc(str(gid))}</code>\n"
+                f"🏰 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
+                f"⭐ <b>𝗟𝗲𝘃𝗲𝗹:</b> {level}\n"
+                f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("en")
+            )
 
         await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
@@ -825,21 +1080,24 @@ async def do_guild(m: Message, args: list):
 #  /checkban
 # ════════════════════════════════════════════════════════════
 async def do_bancheck(m: Message, args: list):
+    lang = get_user_lang(m.from_user.id)
     if not args:
-        await m.answer("📖 <b>Usage:</b>\n<code>/checkban UID</code>",
-                       link_preview_options=NO_PREVIEW); return
+        usage = "📖 <b>ব্যবহার:</b>\n<code>/checkban UID</code>" if lang == "bn" else "📖 <b>Usage:</b>\n<code>/checkban UID</code>"
+        await m.answer(usage, link_preview_options=NO_PREVIEW); return
     uid_str = str(args[0]).strip()
     if not uid_str.isdigit():
-        await m.answer("❌ <b>সঠিক UID দিন</b>", link_preview_options=NO_PREVIEW); return
+        err = "❌ <b>সঠিক UID দিন</b>" if lang == "bn" else "❌ <b>Enter a valid UID</b>"
+        await m.answer(err, link_preview_options=NO_PREVIEW); return
 
-    anim, task = await start_loader(m, "🔎 <b>𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞𝗜𝗡𝗚</b>")
+    title = "🔎 <b>ব্যান চেক করা হচ্ছে</b>" if lang == "bn" else "🔎 <b>𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞𝗜𝗡𝗚</b>"
+    anim, task = await start_loader(m, title)
     try:
         url = url_with(get_api("bancheck"), "uid", uid_str)
         data = await http_get_json(url, timeout=12, retries=2)
         await stop_loader(task)
 
         if not data or not isinstance(data, dict):
-            await safe_edit_text(anim, api_timeout_text(uid_str), reply_markup=add_group_inline())
+            await safe_edit_text(anim, api_timeout_text(uid_str, lang), reply_markup=add_group_inline())
             return
 
         banned = False
@@ -870,38 +1128,73 @@ async def do_bancheck(m: Message, args: list):
         issued_by  = data.get("issued_by") or "N/A"
         appeal     = data.get("appeal_url") or data.get("appeal") or "N/A"
 
-        if banned:
-            body = (
-                "🔎 <b>𝗕𝗔𝗡 𝗥𝗘𝗦𝗨𝗟𝗧</b>\n"
-                "▫️ 🔴 STATUS: BANNED\n"
-                "▫️ ⚠️ এই UID BANNED অবস্থায় আছে!\n\n"
-                "📋 <b>𝗕𝗔𝗡 𝗗𝗘𝗧𝗔𝗜𝗟𝗦</b>\n"
-                f"▫️ 𝗥𝗲𝗮𝘀𝗼𝗻: {esc(str(ban_reason))}\n"
-                f"▫️ 𝗕𝗮𝗻 𝗧𝘆𝗽𝗲: {esc(str(ban_type))}\n"
-                f"▫️ 𝗕𝗮𝗻𝗻𝗲𝗱 𝗔𝘁: {esc(str(banned_at))}\n"
-                f"▫️ 𝗨𝗻𝗯𝗮𝗻 𝗔𝘁: {esc(str(unban_at))}\n"
-                f"▫️ 𝗗𝘂𝗿𝗮𝘁𝗶𝗼𝗻: {esc(str(duration))}\n"
-                f"▫️ 𝗜𝘀𝘀𝘂𝗲𝗱 𝗕𝘆: {esc(str(issued_by))}\n"
-                f"▫️ 𝗔𝗽𝗽𝗲𝗮𝗹: {esc(str(appeal))}"
-            )
-            header = "🚫 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞</b> 🚫"
+        if lang == "bn":
+            if banned:
+                body = (
+                    "🔎 <b>ব্যান রেজাল্ট</b>\n"
+                    "▫️ 🔴 স্ট্যাটাস: ব্যানড\n"
+                    "▫️ ⚠️ এই ইউআইডি ব্যানড অবস্থায় আছে!\n\n"
+                    "📋 <b>ব্যান ডিটেইলস</b>\n"
+                    f"▫️ কারণ: {esc(str(ban_reason))}\n"
+                    f"▫️ ব্যান টাইপ: {esc(str(ban_type))}\n"
+                    f"▫️ ব্যানড এট: {esc(str(banned_at))}\n"
+                    f"▫️ আনব্যান এট: {esc(str(unban_at))}\n"
+                    f"▫️ সময়কাল: {esc(str(duration))}\n"
+                    f"▫️ ইস্যু বাই: {esc(str(issued_by))}\n"
+                    f"▫️ আপিল: {esc(str(appeal))}"
+                )
+                header = "🚫 <b>ফ্রি ফায়ার ব্যান চেক</b> 🚫"
+            else:
+                body = (
+                    "🔎 <b>ব্যান রেজাল্ট</b>\n"
+                    "▫️ 🟢 স্ট্যাটাস: নট ব্যানড\n"
+                    "▫️ ✅ এই ইউআইডি ব্যানড নয় — একদম ক্লিন!"
+                )
+                header = "✅ <b>ফ্রি ফায়ার ব্যান চেক</b> ✅"
         else:
-            body = (
-                "🔎 <b>𝗕𝗔𝗡 𝗥𝗘𝗦𝗨𝗟𝗧</b>\n"
-                "▫️ 🟢 STATUS: NOT BANNED\n"
-                "▫️ ✅ এই UID BANNED নয় — একদম ক্লিন!"
-            )
-            header = "✅ <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞</b> ✅"
+            if banned:
+                body = (
+                    "🔎 <b>𝗕𝗔𝗡 𝗥𝗘𝗦𝗨𝗟𝗧</b>\n"
+                    "▫️ 🔴 STATUS: BANNED\n"
+                    "▫️ ⚠️ This UID is currently banned!\n\n"
+                    "📋 <b>𝗕𝗔𝗡 𝗗𝗘𝗧𝗔𝗜𝗟𝗦</b>\n"
+                    f"▫️ 𝗥𝗲𝗮𝘀𝗼𝗻: {esc(str(ban_reason))}\n"
+                    f"▫️ 𝗕𝗮𝗻 𝗧𝘆𝗽𝗲: {esc(str(ban_type))}\n"
+                    f"▫️ 𝗕𝗮𝗻𝗻𝗲𝗱 𝗔𝘁: {esc(str(banned_at))}\n"
+                    f"▫️ 𝗨𝗻𝗯𝗮𝗻 𝗔𝘁: {esc(str(unban_at))}\n"
+                    f"▫️ 𝗗𝘂𝗿𝗮𝘁𝗶𝗼𝗻: {esc(str(duration))}\n"
+                    f"▫️ 𝗜𝘀𝘀𝘂𝗲𝗱 𝗕𝘆: {esc(str(issued_by))}\n"
+                    f"▫️ 𝗔𝗽𝗽𝗲𝗮𝗹: {esc(str(appeal))}"
+                )
+                header = "🚫 <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞</b> 🚫"
+            else:
+                body = (
+                    "🔎 <b>𝗕𝗔𝗡 𝗥𝗘𝗦𝗨𝗟𝗧</b>\n"
+                    "▫️ 🟢 STATUS: NOT BANNED\n"
+                    "▫️ ✅ This UID is NOT banned — completely clean!"
+                )
+                header = "✅ <b>𝗙𝗥𝗘𝗘 𝗙𝗜𝗥𝗘 𝗕𝗔𝗡 𝗖𝗛𝗘𝗖𝗞</b> ✅"
 
-        text = (
-            f"{header}\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            f"🆔 <b>𝗨𝗜𝗗:</b> <code>{esc(uid_str)}</code>\n"
-            f"👤 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
-            f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
-            f"<blockquote expandable>{body}</blockquote>"
-            + owner_footer()
-        )
+        if lang == "bn":
+            text = (
+                f"{header}\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>ইউআইডি:</b> <code>{esc(uid_str)}</code>\n"
+                f"👤 <b>নাম:</b> {esc(str(name))}\n"
+                f"🌍 <b>রিজিয়ন:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("bn")
+            )
+        else:
+            text = (
+                f"{header}\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"🆔 <b>𝗨𝗜𝗗:</b> <code>{esc(uid_str)}</code>\n"
+                f"👤 <b>𝗡𝗮𝗺𝗲:</b> {esc(str(name))}\n"
+                f"🌍 <b>𝗥𝗲𝗴𝗶𝗼𝗻:</b> {esc(str(reg))}\n\n"
+                f"<blockquote expandable>{body}</blockquote>"
+                + owner_footer("en")
+            )
 
         await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
@@ -913,21 +1206,29 @@ async def do_bancheck(m: Message, args: list):
 #  /banner & /outfits
 # ════════════════════════════════════════════════════════════
 async def do_banner(m: Message, args: list):
+    lang = get_user_lang(m.from_user.id)
     if not args or not str(args[0]).isdigit():
-        await m.answer("📖 <b>Usage:</b>\n<code>/banner UID</code>",
-                       link_preview_options=NO_PREVIEW); return
+        usage = "📖 <b>ব্যবহার:</b>\n<code>/banner UID</code>" if lang == "bn" else "📖 <b>Usage:</b>\n<code>/banner UID</code>"
+        await m.answer(usage, link_preview_options=NO_PREVIEW); return
     uid_str = str(args[0]).strip()
-    anim, task = await start_loader(m, "🎨 <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗕𝗔𝗡𝗡𝗘𝗥</b>")
+    title = "🎨 <b>ব্যানার তৈরি হচ্ছে</b>" if lang == "bn" else "🎨 <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗕𝗔𝗡𝗡𝗘𝗥</b>"
+    anim, task = await start_loader(m, title)
     try:
         url = url_with(get_api("banner"), "uid", uid_str)
         img = await http_get_bytes(url, timeout=20, retries=2)
         await stop_loader(task)
         if not img or not (img[:2] == b'\xff\xd8' or img[:8] == b'\x89PNG\r\n\x1a\n'):
-            await safe_edit_text(anim, "❌ <b>Banner পাওয়া যায়নি</b>", reply_markup=add_group_inline())
+            nf = "❌ <b>ব্যানার পাওয়া যায়নি</b>" if lang == "bn" else "❌ <b>Banner not found</b>"
+            await safe_edit_text(anim, nf, reply_markup=add_group_inline())
             return
+        cap = (
+            f"🎨 <b>ব্যানার</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer("bn")
+            if lang == "bn" else
+            f"🎨 <b>BANNER</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer("en")
+        )
         await m.answer_photo(
             BufferedInputFile(img, filename=f"banner_{uid_str}.png"),
-            caption=f"🎨 <b>BANNER</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer(),
+            caption=cap,
             reply_markup=add_group_inline(),
         )
         try: await anim.delete()
@@ -937,21 +1238,29 @@ async def do_banner(m: Message, args: list):
         await safe_edit_text(anim, f"❌ <b>Error:</b> <code>{esc(str(e))}</code>")
 
 async def do_outfits(m: Message, args: list):
+    lang = get_user_lang(m.from_user.id)
     if not args or not str(args[0]).isdigit():
-        await m.answer("📖 <b>Usage:</b>\n<code>/outfits UID</code>",
-                       link_preview_options=NO_PREVIEW); return
+        usage = "📖 <b>ব্যবহার:</b>\n<code>/outfits UID</code>" if lang == "bn" else "📖 <b>Usage:</b>\n<code>/outfits UID</code>"
+        await m.answer(usage, link_preview_options=NO_PREVIEW); return
     uid_str = str(args[0]).strip()
-    anim, task = await start_loader(m, "👕 <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗢𝗨𝗧𝗙𝗜𝗧</b>")
+    title = "👕 <b>আউটফিট তৈরি হচ্ছে</b>" if lang == "bn" else "👕 <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗢𝗨𝗧𝗙𝗜𝗧</b>"
+    anim, task = await start_loader(m, title)
     try:
         url = url_with(get_api("outfit"), "uid", uid_str)
         img = await http_get_bytes(url, timeout=20, retries=2)
         await stop_loader(task)
         if not img or not (img[:2] == b'\xff\xd8' or img[:8] == b'\x89PNG\r\n\x1a\n'):
-            await safe_edit_text(anim, "❌ <b>Outfit পাওয়া যায়নি</b>", reply_markup=add_group_inline())
+            nf = "❌ <b>আউটফিট পাওয়া যায়নি</b>" if lang == "bn" else "❌ <b>Outfit not found</b>"
+            await safe_edit_text(anim, nf, reply_markup=add_group_inline())
             return
+        cap = (
+            f"👕 <b>আউটফিট</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer("bn")
+            if lang == "bn" else
+            f"👕 <b>OUTFIT</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer("en")
+        )
         await m.answer_photo(
             BufferedInputFile(img, filename=f"outfit_{uid_str}.png"),
-            caption=f"👕 <b>OUTFIT</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer(),
+            caption=cap,
             reply_markup=add_group_inline(),
         )
         try: await anim.delete()
@@ -985,7 +1294,7 @@ async def cmd_outfits(m: Message):
     await do_outfits(m, (m.text or "").split()[1:])
 
 # ════════════════════════════════════════════════════════════
-#  ADMIN PANEL (only via /admin command — no button in main menu)
+#  ADMIN PANEL (only via /admin command)
 # ════════════════════════════════════════════════════════════
 def ikb_admin():
     maint = is_maintenance()
@@ -1033,13 +1342,10 @@ async def cb_back_main(cb: CallbackQuery):
     is_priv = cb.message.chat.type == "private"
     try: await cb.message.delete()
     except: pass
+    lang = get_user_lang(cb.from_user.id)
     if is_priv:
-        await bot.send_message(
-            chat_id,
-            "✨ <b>Welcome Back!</b>",
-            reply_markup=kb_main(),
-            link_preview_options=NO_PREVIEW
-        )
+        msg = "✨ <b>আবার স্বাগতম!</b>" if lang == "bn" else "✨ <b>Welcome Back!</b>"
+        await send_with_main_kb(chat_id, msg)
     else:
         await send_welcome(chat_id, cb.from_user, False)
     await cb.answer()
@@ -1104,6 +1410,7 @@ async def cb_admin_user_detail(cb: CallbackQuery):
         f"🔗 <b>Username:</b> @{esc(u['username'] or '—')}\n"
         f"🆔 <b>ID:</b> <code>{target}</code>\n"
         f"🚫 <b>Banned:</b> {'Yes ❌' if u['banned'] else 'No ✅'}\n"
+        f"🌐 <b>Lang:</b> {esc(u.get('lang') or 'en')}\n"
         f"📅 <b>Joined:</b> {fmt_date(u.get('joined_at', ''))}\n"
     )
     if u["banned"]:
@@ -1118,7 +1425,12 @@ async def cb_admin_ban(cb: CallbackQuery):
     target = int(cb.data.split(":")[2])
     c = db(); c.execute("UPDATE users SET banned=1, ban_reason=? WHERE uid=?", ("Admin has banned you.", target)); c.commit(); c.close()
     await cb.answer("✅ User banned")
-    try: await bot.send_message(target, "🚫 <b>আপনি ban হয়েছেন</b>\n\n<b>কারণ:</b> Admin has banned you.")
+    tlang = get_user_lang(target)
+    try:
+        msg = ("🚫 <b>আপনি ব্যান হয়েছেন</b>\n\n<b>কারণ:</b> Admin has banned you."
+               if tlang == "bn" else
+               "🚫 <b>You have been banned</b>\n\n<b>Reason:</b> Admin has banned you.")
+        await bot.send_message(target, msg)
     except: pass
     await cb_admin_user_detail(cb)
 
@@ -1129,7 +1441,10 @@ async def cb_admin_unban(cb: CallbackQuery):
     target = int(cb.data.split(":")[2])
     c = db(); c.execute("UPDATE users SET banned=0, ban_reason='' WHERE uid=?", (target,)); c.commit(); c.close()
     await cb.answer("✅ User unbanned")
-    try: await bot.send_message(target, "✅ <b>আপনি unban হয়েছেন!</b>")
+    tlang = get_user_lang(target)
+    try:
+        msg = "✅ <b>আপনি আনব্যান হয়েছেন!</b>" if tlang == "bn" else "✅ <b>You have been unbanned!</b>"
+        await bot.send_message(target, msg)
     except: pass
     await cb_admin_user_detail(cb)
 
@@ -1202,42 +1517,6 @@ async def cb_admin_maint(cb: CallbackQuery):
     )
 
 # ════════════════════════════════════════════════════════════
-#  LANGUAGE — placeholder menu
-# ════════════════════════════════════════════════════════════
-@dp.message(F.text == "🌐 LANGUAGE")
-async def btn_language(m: Message):
-    if not is_private(m): return
-    kb = ikb([
-        [ibtn("🇬🇧 English", callback_data="lang:en", style="primary")],
-        [ibtn("🇧🇩 বাংলা", callback_data="lang:bn", style="success")],
-        [ibtn("🔙 BACK", callback_data="lang:back", style="danger")],
-    ])
-    await m.answer("🌐 <b>SELECT LANGUAGE</b>\n\n<i>Choose your preferred language:</i>",
-                   reply_markup=kb, link_preview_options=NO_PREVIEW)
-
-@dp.callback_query(F.data == "lang:en")
-async def cb_lang_en(cb: CallbackQuery):
-    await cb.answer("✅ English selected")
-    try:
-        await cb.message.edit_text("🌐 <b>Language: English</b> ✅\n\n<i>Language switching coming soon...</i>",
-                                   link_preview_options=NO_PREVIEW)
-    except: pass
-
-@dp.callback_query(F.data == "lang:bn")
-async def cb_lang_bn(cb: CallbackQuery):
-    await cb.answer("✅ বাংলা selected")
-    try:
-        await cb.message.edit_text("🌐 <b>ভাষা: বাংলা</b> ✅\n\n<i>ভাষা পরিবর্তন শীঘ্রই আসছে...</i>",
-                                   link_preview_options=NO_PREVIEW)
-    except: pass
-
-@dp.callback_query(F.data == "lang:back")
-async def cb_lang_back(cb: CallbackQuery):
-    try: await cb.message.delete()
-    except: pass
-    await cb.answer()
-
-# ════════════════════════════════════════════════════════════
 #  DAILY BACKUP
 # ════════════════════════════════════════════════════════════
 async def make_backup_json():
@@ -1288,65 +1567,100 @@ async def daily_backup_loop():
 @dp.message(F.text == "🔎 UID TO INFO")
 async def btn_info(m: Message):
     if not is_private(m): return
+    lang = get_user_lang(m.from_user.id)
     STATE[m.from_user.id] = {"state": "await_info_uid"}
-    await m.answer(uid_prompt_text("🔍", "UID TO INFO"),
+    title = "ইউআইডি টু ইনফো" if lang == "bn" else "UID TO INFO"
+    await m.answer(uid_prompt_text("🔍", title, False, lang),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
 @dp.message(F.text == "👕 OUTFITS")
 async def btn_outfit(m: Message):
     if not is_private(m): return
+    lang = get_user_lang(m.from_user.id)
     STATE[m.from_user.id] = {"state": "await_outfit_uid"}
-    await m.answer(uid_prompt_text("🎨", "UID TO OUTFIT"),
+    title = "ইউআইডি টু আউটফিট" if lang == "bn" else "UID TO OUTFIT"
+    await m.answer(uid_prompt_text("🎨", title, False, lang),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
 @dp.message(F.text == "🎨 BANNERS")
 async def btn_banner(m: Message):
     if not is_private(m): return
+    lang = get_user_lang(m.from_user.id)
     STATE[m.from_user.id] = {"state": "await_banner_uid"}
-    await m.answer(uid_prompt_text("🖼️", "UID TO BANNER"),
+    title = "ইউআইডি টু ব্যানার" if lang == "bn" else "UID TO BANNER"
+    await m.answer(uid_prompt_text("🖼️", title, False, lang),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
 @dp.message(F.text == "🛡️ GUILD INFO")
 async def btn_guild(m: Message):
     if not is_private(m): return
+    lang = get_user_lang(m.from_user.id)
     STATE[m.from_user.id] = {"state": "await_guild_id"}
-    await m.answer(uid_prompt_text("🛡️", "GUILD INFO", is_guild=True),
+    title = "গিল্ড ইনফো" if lang == "bn" else "GUILD INFO"
+    await m.answer(uid_prompt_text("🛡️", title, True, lang),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
 @dp.message(F.text == "🚫 CHECK BAN")
 async def btn_bancheck(m: Message):
     if not is_private(m): return
+    lang = get_user_lang(m.from_user.id)
     STATE[m.from_user.id] = {"state": "await_bancheck_uid"}
-    await m.answer(uid_prompt_text("🚫", "BAN CHECK"),
+    title = "ব্যান চেক" if lang == "bn" else "BAN CHECK"
+    await m.answer(uid_prompt_text("🚫", title, False, lang),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
+
+@dp.message(F.text == "🌐 LANGUAGE")
+async def btn_language(m: Message):
+    if not is_private(m): return
+    uid = m.from_user.id
+    STATE[uid] = {"state": "await_language"}
+    lang = get_user_lang(uid)
+    prompt = (
+        "🌐 <b>ভাষা নির্বাচন করুন</b>\n\nনিচের বাটন থেকে আপনার পছন্দের ভাষা বেছে নিন:"
+        if lang == "bn" else
+        "🌐 <b>Select Language</b>\n\nChoose your preferred language from the buttons below:"
+    )
+    await m.answer(prompt, reply_markup=kb_language(), link_preview_options=NO_PREVIEW)
 
 @dp.message(F.text == "👑 OWNER")
 async def btn_owner(m: Message):
     if not is_private(m): return
-    text = (
-        f"👑 {to_premium('OWNER INFO')}\n\n"
-        f"┣ 👤 {to_premium('Name')}: {to_premium(OWNER_NAME)}\n"
-        f"┣ 🔗 {to_premium('Telegram')}: @{OWNER_USER}\n"
-        f"┗ 💬 {to_premium('Contact')}: {to_premium('Any Kind Of Help')}\n\n"
-        f"💖 {to_premium('For Any Query Or Support, Feel Free To Contact Us!')} ✨"
-    )
+    lang = get_user_lang(m.from_user.id)
+    if lang == "bn":
+        text = (
+            "👑 <b>𝙊𝙒𝙉𝙀𝙍 𝙄𝙉𝙁𝙊</b>\n\n"
+            f"┣ 👤 নাম: <b>{OWNER_NAME}</b>\n"
+            f"┣ 🔗 টেলিগ্রাম: @{OWNER_USER}\n"
+            "┗ 💬 যোগাযোগ: যেকোনো ধরনের সাহায্য\n\n"
+            "💖 যেকোনো প্রশ্ন বা সাপোর্টের জন্য নির্দ্বিধায় আমাদের সাথে যোগাযোগ করুন! ✨"
+        )
+    else:
+        text = (
+            "👑 <b>𝙊𝙒𝙉𝙀𝙍 𝙄𝙉𝙁𝙊</b>\n\n"
+            f"┣ 👤 𝙉𝙖𝙢𝙚: <b>{OWNER_NAME}</b>\n"
+            f"┣ 🔗 𝙏𝙚𝙡𝙚𝙜𝙧𝙖𝙢: @{OWNER_USER}\n"
+            "┗ 💬 𝘾𝙤𝙣𝙩𝙖𝙘𝙩: 𝘼𝙣𝙮 𝙆𝙞𝙣𝙙 𝙊𝙛 𝙃𝙚𝙡𝙥\n\n"
+            "💖 𝙁𝙤𝙧 𝘼𝙣𝙮 𝙌𝙪𝙚𝙧𝙮 𝙊𝙧 𝙎𝙪𝙥𝙥𝙤𝙧𝙩, 𝙁𝙚𝙚𝙡 𝙁𝙧𝙚𝙚 𝙏𝙤 𝘾𝙤𝙣𝙩𝙖𝙘𝙩 𝙐𝙨! ✨"
+        )
     await m.answer(text, reply_markup=owner_inline(), link_preview_options=NO_PREVIEW)
 
-@dp.message(F.text == "🔙 BACK")
+@dp.message(F.text.in_({"🔙 BACK", "🔙 Back"}))
 async def btn_back(m: Message):
     if not is_private(m): return
-    STATE.pop(m.from_user.id, None)
-    await m.answer(
-        "✨ <b>Welcome Back!</b>",
-        reply_markup=kb_main(),
-        link_preview_options=NO_PREVIEW
-    )
+    uid = m.from_user.id
+    STATE.pop(uid, None)
+    lang = get_user_lang(uid)
+    msg = "✨ <b>আবার স্বাগতম!</b>" if lang == "bn" else "✨ <b>Welcome Back!</b>"
+    await send_with_main_kb(m.chat.id, msg)
 
 @dp.message(F.text == "❌ CANCEL")
 async def btn_cancel(m: Message):
     if not is_private(m): return
-    STATE.pop(m.from_user.id, None)
-    await m.answer("❌ বাতিল করা হয়েছে", link_preview_options=NO_PREVIEW)
+    uid = m.from_user.id
+    STATE.pop(uid, None)
+    lang = get_user_lang(uid)
+    msg = "❌ বাতিল করা হয়েছে" if lang == "bn" else "❌ Cancelled"
+    await m.answer(msg, link_preview_options=NO_PREVIEW)
 
 # ════════════════════════════════════════════════════════════
 #  ROUTER
@@ -1359,13 +1673,42 @@ async def router(m: Message):
     if not get_user(uid):
         create_user(uid, m.from_user.username, m.from_user.first_name)
     u = get_user(uid)
+    lang = get_user_lang(uid)
     if u and u["banned"]:
-        await m.answer(f"🚫 <b>আপনি ban করা হয়েছে</b>\n\n<b>কারণ:</b> {esc(u['ban_reason'])}",
-                       link_preview_options=NO_PREVIEW)
+        if lang == "bn":
+            await m.answer(f"🚫 <b>আপনি ব্যান করা হয়েছে</b>\n\n<b>কারণ:</b> {esc(u['ban_reason'])}",
+                           link_preview_options=NO_PREVIEW)
+        else:
+            await m.answer(f"🚫 <b>You are banned</b>\n\n<b>Reason:</b> {esc(u['ban_reason'])}",
+                           link_preview_options=NO_PREVIEW)
         return
 
     cur = STATE.get(uid, {})
     state = cur.get("state")
+
+    # ── Language selection state ──
+    if state == "await_language":
+        if text == "🇧🇩 বাংলা":
+            set_user_lang(uid, "bn")
+            STATE.pop(uid, None)
+            await send_with_main_kb(m.chat.id, "✅ <b>ভাষা পরিবর্তন করে বাংলা করা হয়েছে!</b>")
+            return
+        if text == "🇬🇧 English":
+            set_user_lang(uid, "en")
+            STATE.pop(uid, None)
+            await send_with_main_kb(m.chat.id, "✅ <b>Language changed to English!</b>")
+            return
+        if text in ("🔙 Back", "🔙 BACK"):
+            STATE.pop(uid, None)
+            msg = "✨ <b>আবার স্বাগতম!</b>" if lang == "bn" else "✨ <b>Welcome Back!</b>"
+            await send_with_main_kb(m.chat.id, msg)
+            return
+        # Other text while awaiting language
+        err = ("⚠️ নিচের বাটন থেকে ভাষা নির্বাচন করুন।"
+               if lang == "bn" else
+               "⚠️ Please select a language from the buttons below.")
+        await m.answer(err, reply_markup=kb_language(), link_preview_options=NO_PREVIEW)
+        return
 
     # ── Broadcast: handles ANY message type (photo/sticker/text/file/video) ──
     if state == "await_broadcast" and is_admin(uid):
@@ -1409,16 +1752,28 @@ async def router(m: Message):
     if not is_private(m):
         return
 
-    await m.answer(
-        "🤖 <b>কমান্ড লিস্ট</b>\n\n"
-        "🔹 /info UID — Player Info\n"
-        "🔹 /guild ID — Guild Info\n"
-        "🔹 /checkban UID — Ban Check\n"
-        "🔹 /banner UID — Banner\n"
-        "🔹 /outfits UID — Outfit\n\n"
-        "অথবা নিচের বাটনগুলো ব্যবহার করুন 👇",
-        link_preview_options=NO_PREVIEW
-    )
+    if lang == "bn":
+        await m.answer(
+            "🤖 <b>কমান্ড লিস্ট</b>\n\n"
+            "🔹 /info UID — প্লেয়ার ইনফো\n"
+            "🔹 /guild ID — গিল্ড ইনফো\n"
+            "🔹 /checkban UID — ব্যান চেক\n"
+            "🔹 /banner UID — ব্যানার\n"
+            "🔹 /outfits UID — আউটফিট\n\n"
+            "অথবা নিচের বাটনগুলো ব্যবহার করুন 👇",
+            link_preview_options=NO_PREVIEW
+        )
+    else:
+        await m.answer(
+            "🤖 <b>Command List</b>\n\n"
+            "🔹 /info UID — Player Info\n"
+            "🔹 /guild ID — Guild Info\n"
+            "🔹 /checkban UID — Ban Check\n"
+            "🔹 /banner UID — Banner\n"
+            "🔹 /outfits UID — Outfit\n\n"
+            "Or use the buttons below 👇",
+            link_preview_options=NO_PREVIEW
+        )
 
 # ════════════════════════════════════════════════════════════
 #  STARTUP
@@ -1426,9 +1781,8 @@ async def router(m: Message):
 async def main():
     global BOT_USERNAME
     init_db()
-    log.info("🤖 Starting 『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 Bot v16.0...")
+    log.info("🤖 Starting 『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 Bot v17.0...")
 
-    # Fetch bot username once at startup (used for ADD ME TO GROUP links)
     try:
         me = await bot.get_me()
         BOT_USERNAME = me.username
@@ -1437,13 +1791,9 @@ async def main():
         log.warning(f"⚠️ Could not fetch bot username: {e}")
         BOT_USERNAME = "your_bot"
 
-    # Start health check server (Render requires PORT binding)
     await start_web()
-
-    # Start background tasks
     asyncio.create_task(daily_backup_loop())
 
-    # Ensure no webhook is set (polling only)
     try:
         await bot.delete_webhook(drop_pending_updates=False)
     except Exception as e:
