@@ -23,7 +23,7 @@ from aiogram.types import (
 # ────────────────────────────────────────────────────────────
 #  ⚙️ CONFIG — HARDCODED (No Env Vars Needed)
 # ────────────────────────────────────────────────────────────
-BOT_TOKEN    = "9267438498:AAGZpvdfVXsTI2D0U1qB5n88WJvScEfy_Wo"
+BOT_TOKEN    = "9106736941:AAHokcobWIv1ldQWDpzyncmT4jlWeLQ6Iws"
 ADMIN_ID     = 8752830051
 ADMIN_ID_2   = 5788253438
 
