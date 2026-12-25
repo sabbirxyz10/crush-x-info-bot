@@ -1,6 +1,6 @@
 # ════════════════════════════════════════════════════════════
 #  『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 — FREE FIRE INFO BOT
-#  FINAL PREMIUM EDITION v15.0 (Render Ready)
+#  FINAL PREMIUM EDITION v16.0 (Render Ready)
 # ════════════════════════════════════════════════════════════
 import asyncio, os, sys, json, time, sqlite3, html, logging
 from datetime import datetime, timedelta, timezone
@@ -23,7 +23,7 @@ from aiogram.types import (
 # ────────────────────────────────────────────────────────────
 #  ⚙️ CONFIG — HARDCODED (No Env Vars Needed)
 # ────────────────────────────────────────────────────────────
-BOT_TOKEN    = "9106736941:AAHokcobWIv1ldQWDpzyncmT4jlWeLQ6Iws"
+BOT_TOKEN    = "9267438498:AAGZpvdfVXsTI2D0U1qB5n88WJvScEfy_Wo"
 ADMIN_ID     = 8752830051
 ADMIN_ID_2   = 5788253438
 
@@ -35,6 +35,8 @@ OWNER_USER   = "mehrima_akter_tabassum"
 OWNER_URL    = f"https://t.me/{OWNER_USER}"
 DEVELOPER    = "@mehrima_akter_tabassum"
 # ────────────────────────────────────────────────────────────
+
+BOT_USERNAME: str | None = None  # filled at startup via bot.get_me()
 
 DEFAULT_APIS = {
     "info":     "https://info-api.raadvai.workers.dev/info",
@@ -120,7 +122,7 @@ async def safe_edit_text(msg: Message, text: str, reply_markup=None, max_retries
     return False
 
 # ════════════════════════════════════════════════════════════
-#  ⚡ PREMIUM LOADER — Spinner style (no green balls)
+#  ⚡ PREMIUM LOADER — Spinner style
 # ════════════════════════════════════════════════════════════
 LOADER_FRAMES = [
     "⚡ <b>𝗣𝗥𝗢𝗖𝗘𝗦𝗦𝗜𝗡𝗚</b> ⚡\n\n◐ <i>Connecting to server...</i>",
@@ -406,16 +408,14 @@ def rkb(rows, persistent=True):
         kb_rows.append(kb_row)
     return ReplyKeyboardMarkup(keyboard=kb_rows, resize_keyboard=True, is_persistent=persistent)
 
-def kb_main(is_admin_user=False):
+def kb_main():
     rows = [
         [("🔎 UID TO INFO", "primary")],
-        [("👕 OUTFITS", "success"), ("🎨 BANNER", "success")],
-        [("🛡️ GUILD INFO", "primary"), ("🚫 CHECK BAN", "danger")],
-        [("👑 OWNERS", "success")],
-        [("👤 My Profile", "primary")],
+        [("👕 OUTFITS", "success"), ("🎨 BANNERS", "success")],
+        [("🛡️ GUILD INFO", "primary")],
+        [("🚫 CHECK BAN", "danger"), ("🌐 LANGUAGE", "primary")],
+        [("👑 OWNER", "success")],
     ]
-    if is_admin_user:
-        rows.append([("👑 ADMIN PANEL", "danger")])
     return rkb(rows)
 
 def kb_cancel(): return rkb([[("🔙 BACK", "primary")]])
@@ -425,6 +425,11 @@ def owner_inline():
 
 def owner_footer():
     return f"\n\n👑 <b>𝗢𝗪𝗡𝗘𝗥</b> ➠ <a href=\"{OWNER_URL}\">{OWNER_NAME}</a>\n✨ <b>Thank You</b> 💖"
+
+def add_group_inline():
+    uname = BOT_USERNAME or "your_bot"
+    url = f"https://t.me/{uname}?startgroup=true"
+    return ikb([[ibtn("➕ ADD ME TO YOUR GROUP", url=url, style="success")]])
 
 # ════════════════════════════════════════════════════════════
 #  WELCOME
@@ -455,11 +460,17 @@ async def send_welcome(chat_id: int, user, is_priv: bool):
         "🚀 <i>Enjoy Your Experience! ✨</i>"
     )
 
-    await bot.send_message(
-        chat_id, text,
-        reply_markup=kb_main(is_admin(user.id)) if is_priv else None,
-        link_preview_options=NO_PREVIEW
-    )
+    if is_priv:
+        # 1) Welcome text + reply keyboard (main menu)
+        await bot.send_message(chat_id, text,
+                               reply_markup=kb_main(),
+                               link_preview_options=NO_PREVIEW)
+        # 2) ADD ME TO YOUR GROUP inline button right below
+        await bot.send_message(chat_id, "👇 <b>Add me to your group!</b>",
+                               reply_markup=add_group_inline(),
+                               link_preview_options=NO_PREVIEW)
+    else:
+        await bot.send_message(chat_id, text, link_preview_options=NO_PREVIEW)
 
 async def show_welcome(message: Message):
     await send_welcome(message.chat.id, message.from_user, is_private(message))
@@ -500,7 +511,7 @@ async def do_info(m: Message, args: list):
         await stop_loader(task)
 
         if raw is None or not isinstance(raw, dict):
-            await safe_edit_text(anim, api_timeout_text(uid_str))
+            await safe_edit_text(anim, api_timeout_text(uid_str), reply_markup=add_group_inline())
             return
 
         api_msg = extract_api_message(raw)
@@ -522,7 +533,7 @@ async def do_info(m: Message, args: list):
 
         if (not status_ok) or (not isinstance(data.get("identity"), dict)):
             msg_text = api_msg or "Player UID not found or invalid on Free Fire server."
-            await safe_edit_text(anim, info_not_found_text(uid_str, msg_text))
+            await safe_edit_text(anim, info_not_found_text(uid_str, msg_text), reply_markup=add_group_inline())
             return
 
         identity = data.get("identity", {}) or {}
@@ -666,7 +677,7 @@ async def do_info(m: Message, args: list):
             + owner_footer()
         )
 
-        await safe_edit_text(anim, text)
+        await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
         await stop_loader(task)
         log.error(f"info err: {e}")
@@ -690,7 +701,7 @@ async def do_guild(m: Message, args: list):
         await stop_loader(task)
 
         if raw is None or not isinstance(raw, dict):
-            await safe_edit_text(anim, api_timeout_text(gid_str))
+            await safe_edit_text(anim, api_timeout_text(gid_str), reply_markup=add_group_inline())
             return
 
         api_msg = extract_api_message(raw)
@@ -714,7 +725,8 @@ async def do_guild(m: Message, args: list):
                 "❌ <b>𝗚𝗨𝗜𝗟𝗗 𝗡𝗢𝗧 𝗙𝗢𝗨𝗡𝗗</b> ❌\n"
                 "━━━━━━━━━━━━━━━━━━\n\n"
                 f"🆔 <b>𝗚𝘂𝗶𝗹𝗱 𝗜𝗗:</b> <code>{esc(gid_str)}</code>\n\n"
-                f"📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n<i>{esc(api_msg or 'Guild not found or invalid ID.')}</i>")
+                f"📄 <b>𝗠𝗲𝘀𝘀𝗮𝗴𝗲:</b>\n<i>{esc(api_msg or 'Guild not found or invalid ID.')}</i>",
+                reply_markup=add_group_inline())
             return
 
         g = data.get("guild") or {}
@@ -803,7 +815,7 @@ async def do_guild(m: Message, args: list):
             + owner_footer()
         )
 
-        await safe_edit_text(anim, text)
+        await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
         await stop_loader(task)
         log.error(f"guild err: {e}")
@@ -827,7 +839,7 @@ async def do_bancheck(m: Message, args: list):
         await stop_loader(task)
 
         if not data or not isinstance(data, dict):
-            await safe_edit_text(anim, api_timeout_text(uid_str))
+            await safe_edit_text(anim, api_timeout_text(uid_str), reply_markup=add_group_inline())
             return
 
         banned = False
@@ -891,7 +903,7 @@ async def do_bancheck(m: Message, args: list):
             + owner_footer()
         )
 
-        await safe_edit_text(anim, text)
+        await safe_edit_text(anim, text, reply_markup=add_group_inline())
     except Exception as e:
         await stop_loader(task)
         log.error(f"ban err: {e}")
@@ -911,11 +923,12 @@ async def do_banner(m: Message, args: list):
         img = await http_get_bytes(url, timeout=20, retries=2)
         await stop_loader(task)
         if not img or not (img[:2] == b'\xff\xd8' or img[:8] == b'\x89PNG\r\n\x1a\n'):
-            await safe_edit_text(anim, "❌ <b>Banner পাওয়া যায়নি</b>")
+            await safe_edit_text(anim, "❌ <b>Banner পাওয়া যায়নি</b>", reply_markup=add_group_inline())
             return
         await m.answer_photo(
             BufferedInputFile(img, filename=f"banner_{uid_str}.png"),
-            caption=f"🎨 <b>BANNER</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer()
+            caption=f"🎨 <b>BANNER</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer(),
+            reply_markup=add_group_inline(),
         )
         try: await anim.delete()
         except: pass
@@ -934,11 +947,12 @@ async def do_outfits(m: Message, args: list):
         img = await http_get_bytes(url, timeout=20, retries=2)
         await stop_loader(task)
         if not img or not (img[:2] == b'\xff\xd8' or img[:8] == b'\x89PNG\r\n\x1a\n'):
-            await safe_edit_text(anim, "❌ <b>Outfit পাওয়া যায়নি</b>")
+            await safe_edit_text(anim, "❌ <b>Outfit পাওয়া যায়নি</b>", reply_markup=add_group_inline())
             return
         await m.answer_photo(
             BufferedInputFile(img, filename=f"outfit_{uid_str}.png"),
-            caption=f"👕 <b>OUTFIT</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer()
+            caption=f"👕 <b>OUTFIT</b>\n🆔 <code>{esc(uid_str)}</code>" + owner_footer(),
+            reply_markup=add_group_inline(),
         )
         try: await anim.delete()
         except: pass
@@ -971,7 +985,7 @@ async def cmd_outfits(m: Message):
     await do_outfits(m, (m.text or "").split()[1:])
 
 # ════════════════════════════════════════════════════════════
-#  ADMIN PANEL
+#  ADMIN PANEL (only via /admin command — no button in main menu)
 # ════════════════════════════════════════════════════════════
 def ikb_admin():
     maint = is_maintenance()
@@ -1012,12 +1026,6 @@ async def cmd_admin(m: Message):
         reply_markup=ikb_admin(), link_preview_options=NO_PREVIEW
     )
 
-@dp.message(F.text == "👑 ADMIN PANEL")
-async def btn_admin_panel(m: Message):
-    if not is_private(m): return
-    if not is_admin(m.from_user.id): return
-    await cmd_admin(m)
-
 @dp.callback_query(F.data == "back:main")
 async def cb_back_main(cb: CallbackQuery):
     STATE.pop(cb.from_user.id, None)
@@ -1029,7 +1037,7 @@ async def cb_back_main(cb: CallbackQuery):
         await bot.send_message(
             chat_id,
             "✨ <b>Welcome Back!</b>",
-            reply_markup=kb_main(is_admin(cb.from_user.id)),
+            reply_markup=kb_main(),
             link_preview_options=NO_PREVIEW
         )
     else:
@@ -1194,6 +1202,42 @@ async def cb_admin_maint(cb: CallbackQuery):
     )
 
 # ════════════════════════════════════════════════════════════
+#  LANGUAGE — placeholder menu
+# ════════════════════════════════════════════════════════════
+@dp.message(F.text == "🌐 LANGUAGE")
+async def btn_language(m: Message):
+    if not is_private(m): return
+    kb = ikb([
+        [ibtn("🇬🇧 English", callback_data="lang:en", style="primary")],
+        [ibtn("🇧🇩 বাংলা", callback_data="lang:bn", style="success")],
+        [ibtn("🔙 BACK", callback_data="lang:back", style="danger")],
+    ])
+    await m.answer("🌐 <b>SELECT LANGUAGE</b>\n\n<i>Choose your preferred language:</i>",
+                   reply_markup=kb, link_preview_options=NO_PREVIEW)
+
+@dp.callback_query(F.data == "lang:en")
+async def cb_lang_en(cb: CallbackQuery):
+    await cb.answer("✅ English selected")
+    try:
+        await cb.message.edit_text("🌐 <b>Language: English</b> ✅\n\n<i>Language switching coming soon...</i>",
+                                   link_preview_options=NO_PREVIEW)
+    except: pass
+
+@dp.callback_query(F.data == "lang:bn")
+async def cb_lang_bn(cb: CallbackQuery):
+    await cb.answer("✅ বাংলা selected")
+    try:
+        await cb.message.edit_text("🌐 <b>ভাষা: বাংলা</b> ✅\n\n<i>ভাষা পরিবর্তন শীঘ্রই আসছে...</i>",
+                                   link_preview_options=NO_PREVIEW)
+    except: pass
+
+@dp.callback_query(F.data == "lang:back")
+async def cb_lang_back(cb: CallbackQuery):
+    try: await cb.message.delete()
+    except: pass
+    await cb.answer()
+
+# ════════════════════════════════════════════════════════════
 #  DAILY BACKUP
 # ════════════════════════════════════════════════════════════
 async def make_backup_json():
@@ -1255,7 +1299,7 @@ async def btn_outfit(m: Message):
     await m.answer(uid_prompt_text("🎨", "UID TO OUTFIT"),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
-@dp.message(F.text == "🎨 BANNER")
+@dp.message(F.text == "🎨 BANNERS")
 async def btn_banner(m: Message):
     if not is_private(m): return
     STATE[m.from_user.id] = {"state": "await_banner_uid"}
@@ -1276,25 +1320,7 @@ async def btn_bancheck(m: Message):
     await m.answer(uid_prompt_text("🚫", "BAN CHECK"),
                    reply_markup=kb_cancel(), link_preview_options=NO_PREVIEW)
 
-@dp.message(F.text == "👤 My Profile")
-async def btn_profile(m: Message):
-    if not is_private(m): return
-    u = get_user(m.from_user.id) or {}
-    name = to_premium((u.get('first_name', '—') or '—').upper())
-    uname = u.get('username', '—') or '—'
-    joined = fmt_date(u.get('joined_at', ''))
-    text = (
-        "👤 <b>𝗠𝗬 𝗣𝗥𝗢𝗙𝗜𝗟𝗘</b> ✨\n\n"
-        f"┣ 📛 {to_premium('Name')}: <b>{esc(name)}</b>\n"
-        f"┣ 🔗 {to_premium('Username')}: @{esc(uname)}\n"
-        f"┣ 🆔 {to_premium('User ID')}: <code>{m.from_user.id}</code>\n"
-        f"┗ 📅 {to_premium('Joined')}: {esc(joined)}\n\n"
-        f"👑 {to_premium('OWNER')} ➠ <a href=\"{OWNER_URL}\">{to_premium(OWNER_NAME)}</a>\n\n"
-        f"✨ {to_premium('Thank You')} 💖"
-    )
-    await m.answer(text, link_preview_options=NO_PREVIEW)
-
-@dp.message(F.text == "👑 OWNERS")
+@dp.message(F.text == "👑 OWNER")
 async def btn_owner(m: Message):
     if not is_private(m): return
     text = (
@@ -1312,7 +1338,7 @@ async def btn_back(m: Message):
     STATE.pop(m.from_user.id, None)
     await m.answer(
         "✨ <b>Welcome Back!</b>",
-        reply_markup=kb_main(is_admin(m.from_user.id)),
+        reply_markup=kb_main(),
         link_preview_options=NO_PREVIEW
     )
 
@@ -1398,8 +1424,18 @@ async def router(m: Message):
 #  STARTUP
 # ════════════════════════════════════════════════════════════
 async def main():
+    global BOT_USERNAME
     init_db()
-    log.info("🤖 Starting 『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 Bot v15.0...")
+    log.info("🤖 Starting 『 𝙏9𝙓 𝙏𝘼𝘽𝘼𝙎𝙎𝙐𝙈 』 Bot v16.0...")
+
+    # Fetch bot username once at startup (used for ADD ME TO GROUP links)
+    try:
+        me = await bot.get_me()
+        BOT_USERNAME = me.username
+        log.info(f"✅ Bot username: @{BOT_USERNAME}")
+    except Exception as e:
+        log.warning(f"⚠️ Could not fetch bot username: {e}")
+        BOT_USERNAME = "your_bot"
 
     # Start health check server (Render requires PORT binding)
     await start_web()
